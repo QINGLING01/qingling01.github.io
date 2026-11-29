@@ -1,0 +1,2628 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>铁锈沙盒 · RTS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b1015'/%3E%3Ccircle cx='14' cy='19' r='7' fill='%234ade80'/%3E%3Crect x='14' y='17.2' width='14' height='3.6' rx='1.4' fill='%234ade80'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0b1015;
+  --panel:rgba(18,28,24,.52);
+  --line:rgba(140,175,205,.20);
+  --txt:#cfdce8;
+  --dim:#7e94a8;
+  --blue:#4a9eff;
+  --red:#ff5d4d;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+
+.bar{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  backdrop-filter:blur(12px) saturate(1.25);-webkit-backdrop-filter:blur(12px) saturate(1.25);
+  box-shadow:0 4px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);}
+
+#topbar{top:8px;left:8px;right:8px;padding:7px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;z-index:5;}
+.brand{font-weight:600;letter-spacing:.5px;font-size:14px;}
+.brand .tag{font-size:10px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin-left:6px;font-weight:500;}
+.stat{display:flex;align-items:center;gap:5px;color:var(--dim);font-variant-numeric:tabular-nums;}
+.dot{width:8px;height:8px;border-radius:2px;display:inline-block;}
+.spacer{flex:1;min-width:6px;}
+.btn{
+  min-height:34px;padding:0 11px;border-radius:7px;border:1px solid var(--line);
+  background:rgba(255,255,255,.045);color:var(--txt);font-size:12.5px;font-family:inherit;
+  cursor:pointer;transition:background .12s,border-color .12s;
+}
+.btn:hover{background:rgba(255,255,255,.09);}
+.btn.on{border-color:rgba(74,222,128,.6);background:rgba(74,222,128,.16);color:#eafff1;}
+
+/* 队伍切换条（置于底部 dock 内，可显隐） */
+#teamBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:2px;}
+#teamBar.hidden{display:none;}
+#teamBar .tlbl{font-size:11px;letter-spacing:1px;color:var(--dim);}
+.tchip{width:26px;height:26px;border-radius:6px;border:2px solid rgba(255,255,255,.12);cursor:pointer;position:relative;transition:.12s;}
+.tchip.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25);transform:scale(1.1);}
+.tchip small{position:absolute;bottom:-1px;right:2px;font-size:8px;color:rgba(255,255,255,.85);}
+
+#dock{left:8px;right:8px;bottom:8px;padding:8px;display:flex;flex-direction:column;gap:6px;z-index:5;}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.lbl{font-size:11px;letter-spacing:1px;width:34px;flex:0 0 34px;color:var(--dim);}
+.spawn{
+  min-height:42px;min-width:58px;padding:0 10px;border-radius:8px;
+  border:1px solid rgba(74,222,128,.40);background:rgba(74,222,128,.10);color:#d2ffe3;
+  font-size:12.5px;font-family:inherit;cursor:pointer;transition:.12s;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;
+}
+.spawn small{font-size:9.5px;color:var(--dim);letter-spacing:.5px;}
+.spawn:hover{filter:brightness(1.18);}
+.spawn.on{border-color:#4ade80;background:rgba(74,222,128,.28);box-shadow:0 0 0 1px rgba(74,222,128,.4) inset;}
+.spawn.build{border-color:rgba(74,222,128,.34);background:rgba(74,222,128,.09);color:#eafff1;}
+.spawn.build.on{border-color:#4ade80;background:rgba(74,222,128,.26);box-shadow:0 0 0 1px rgba(74,222,128,.45) inset;}
+.spawn.poor{opacity:.45;}
+.stat.res{color:#ffd479;font-weight:600;font-size:13.5px;}
+#prodRow{display:none;}
+#prodRow.show{display:flex;}
+#rowBuild{display:none;}
+#rowBuild.show{display:flex;}
+.qbox{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#9fb6c8;min-height:28px;flex-wrap:wrap;}
+.qcell{width:26px;height:28px;border-radius:5px;border:1px solid rgba(140,175,205,.3);background:rgba(120,160,200,.12);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#d5e5f3;}
+.qcell i{position:absolute;left:0;bottom:0;height:3px;background:#5fc2ff;display:block;}
+#tip{font-size:11.5px;color:var(--dim);line-height:1.5;}
+
+/* 模式选择 / 战役室 / 结算 */
+#modeSel, #campaignSel, #endSel{
+  position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,12,17,.96);padding:18px;overflow-y:auto;
+}
+#campaignSel{display:none;z-index:31;}
+#endSel{display:none;z-index:32;}
+#endSel .msTitle{font-size:22px;letter-spacing:3px;margin-bottom:10px;}
+.msCard{width:min(520px,100%);border:1px solid var(--line);border-radius:14px;background:rgba(20,30,26,.55);padding:22px 18px;text-align:center;
+  backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);
+  box-shadow:0 8px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07);}
+.msTitle{font-size:19px;letter-spacing:1.5px;font-weight:600;margin-bottom:5px;}
+.msSub{font-size:12.5px;color:var(--dim);margin-bottom:18px;line-height:1.6;}
+.msBtn{display:block;width:100%;text-align:left;padding:13px 15px;margin-bottom:9px;border-radius:10px;border:1px solid rgba(74,222,128,.40);background:rgba(74,222,128,.10);color:#d2ffe3;font-family:inherit;cursor:pointer;transition:.15s;}
+.msBtn:hover{filter:brightness(1.16);}
+.msBtn.war{border-color:rgba(74,222,128,.38);background:rgba(74,222,128,.10);color:#eafff1;}
+.msBtn b{display:block;font-size:14.5px;margin-bottom:3px;font-weight:600;}
+.msBtn span{font-size:11.5px;color:var(--dim);line-height:1.5;display:block;}
+.msNote{font-size:11px;color:#63798c;line-height:1.6;margin-top:10px;}
+
+/* 战役室种子行 */
+.seedRow{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:12px;text-align:left;}
+.seedLabel{font-size:13px;color:var(--txt);flex:0 0 auto;}
+#seedInput{flex:1 1 auto;width:100%;min-width:140px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:7px;color:var(--txt);
+  font-family:inherit;font-size:13px;padding:8px 10px;outline:none;}
+#seedInput:focus{border-color:rgba(74,222,128,.55);}
+.seedRand{flex:0 0 auto;min-height:34px;padding:0 14px;border-radius:7px;border:1px solid rgba(74,222,128,.40);
+  background:rgba(74,222,128,.10);color:#d2ffe3;font-size:12px;font-family:inherit;cursor:pointer;}
+.seedRand:hover{background:rgba(74,222,128,.18);}
+
+/* 战役室队伍列表 */
+#campaignList{display:flex;flex-direction:column;gap:7px;text-align:left;margin-bottom:14px;}
+.cRow{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.05);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+.cSw{width:20px;height:20px;border-radius:5px;flex:0 0 20px;}
+.cRow .cName{flex:1;font-size:13px;}
+.cTag{font-size:10.5px;color:#9fffc4;border:1px solid rgba(159,255,196,.4);border-radius:5px;padding:2px 8px;}
+.cAiBtn{min-height:30px;padding:0 12px;border-radius:7px;border:1px solid rgba(74,222,128,.40);background:rgba(74,222,128,.10);color:#d2ffe3;font-size:12px;font-family:inherit;cursor:pointer;}
+.cAiBtn.on{border-color:rgba(255,93,77,.55);background:rgba(255,93,77,.16);color:#ffd9d5;}
+.cAiBtn.ally{border-color:rgba(74,222,128,.55);background:rgba(74,222,128,.16);color:#d2ffe3;}
+.campActions{display:flex;gap:8px;}
+.campActions .msBtn{margin-bottom:0;text-align:center;}
+
+@media (max-width:560px){
+  #topbar{font-size:12px;gap:6px;padding:6px 8px;}
+  .brand{font-size:13px;} .brand .tag{display:none;}
+  .btn{min-height:32px;padding:0 9px;font-size:12px;}
+  #dock{padding:7px;gap:5px;max-height:42vh;overflow-y:auto;}
+  .spawn{min-height:40px;min-width:50px;font-size:11.5px;padding:0 7px;}
+  .spawn small{display:none;}
+  .lbl{width:28px;flex:0 0 28px;font-size:10px;}
+  #tip{display:none;}
+}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="modeSel">
+  <div class="msCard">
+    <div class="msTitle">铁锈沙盒</div>
+    <div class="msSub" style="color:#4ade80;opacity:.85">新版校验码 BUILD-1231 · AI建造者指派 / 断线补派 / 兵营前置攒钱</div>
+    <div class="msSub">选择一种玩法，进入战役室配置参战队伍</div>
+    <button class="msBtn war" data-mode="war">
+      <b>战争模式</b>
+      <span>开局各队伍只有一座基地，不能直接摆放单位。造建造者、出矿车采矿、按队列生产部队。</span>
+    </button>
+    <button class="msBtn" data-mode="sandbox">
+      <b>沙盒模式</b>
+      <span>AI 队伍按战争模式自行发育；你操控的队伍可免费摆放单位，并能随时切换队伍。</span>
+    </button>
+    <div class="msNote">对局中可随时点顶部「模式」重新选择</div>
+  </div>
+</div>
+
+<div id="campaignSel">
+  <div class="msCard">
+    <div class="msTitle">战役室</div>
+    <div class="msSub">勾选要参战的 AI 队伍；玩家固定为 1 号（绿方）。开始后各 AI 会自行采矿、建房、出兵。</div>
+    <div class="seedRow">
+      <span class="seedLabel">地图种子</span>
+      <input id="seedInput" type="text" spellcheck="false" autocomplete="off" />
+      <button class="msBtn seedRand" id="seedRandom" type="button">随机</button>
+    </div>
+    <div id="campaignList"></div>
+    <div class="campActions">
+      <button class="msBtn" id="campaignStart"><b>开始对局</b><span>按当前配置进入战场</span></button>
+      <button class="msBtn" id="campaignBack"><b>返回</b><span>重选玩法</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="endSel">
+  <div class="msCard">
+    <div class="msTitle" id="endTitle">胜利</div>
+    <div class="msSub" id="endSub">敌方所有基地已被摧毁。</div>
+    <button class="msBtn" id="endAgain"><b>再来一局</b><span>用当前模式重新开局</span></button>
+    <button class="msBtn" id="endMode"><b>返回模式选择</b><span>换一种玩法</span></button>
+  </div>
+</div>
+
+<div id="topbar" class="bar">
+  <div class="brand">铁锈沙盒<span class="tag">SANDBOX</span><span class="tag" id="verTag">v1231</span></div>
+  <div class="stat res"><i class="dot" style="background:#ffd479"></i><span id="resNum">400</span></div>
+  <div class="stat"><i class="dot" id="dotMe" style="background:#4ade80"></i><span id="cntMe">0</span></div>
+  <div class="stat"><i class="dot" id="dotEn" style="background:#ff5d4d"></i><span id="cntEn">0</span></div>
+  <div class="spacer"></div>
+  <button id="btnMode" class="btn">模式</button>
+  <button id="btnSupply" class="btn">补给 +500</button>
+  <button id="btnPause" class="btn">暂停</button>
+  <button id="btnAll" class="btn">全选</button>
+  <button id="btnDeselect" class="btn">取消选择</button>
+  <button id="btnClear" class="btn">清空</button>
+  <button id="btnTeam" class="btn on">队伍</button>
+  <button id="btnAI" class="btn on">AI 开</button>
+</div>
+
+<div id="dock" class="bar">
+  <div class="row" id="rowBuild">
+    <span class="lbl">建造</span>
+    <button class="spawn build" data-build="barracks">兵营<small>250</small></button>
+    <button class="spawn build" data-build="factory">机库<small>450</small></button>
+    <button class="spawn build" data-build="turret">炮塔<small>180</small></button>
+    <button class="spawn build" data-build="aaTurret">防空炮塔<small>200</small></button>
+    <button class="spawn build" data-build="miner">矿机<small>120</small></button>
+    <button class="spawn build" data-build="base">基地<small>600</small></button>
+  </div>
+  <div class="row" id="prodRow">
+    <span class="lbl">生产</span>
+    <div id="prodBtns" class="row"></div>
+    <div class="qbox" id="qbox"></div>
+  </div>
+  <div class="row" id="rowUnits">
+    <span class="lbl">单位</span>
+    <button class="spawn" data-type="inf">步兵<small>免费</small></button>
+    <button class="spawn" data-type="tank">坦克<small>免费</small></button>
+    <button class="spawn" data-type="arty">火炮<small>免费</small></button>
+    <button class="spawn" data-type="fighter">战斗机<small>对空</small></button>
+    <button class="spawn" data-type="attacker">攻击机<small>对地</small></button>
+    <button class="spawn" data-type="harvester">矿车<small>免费</small></button>
+    <button class="spawn" data-type="builder">建造者<small>免费</small></button>
+  </div>
+  <div id="teamBar">
+    <span class="tlbl">队伍</span>
+    <div id="teamChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+  </div>
+  <div id="tip">选中建造者后，点建造按钮再点地图即可施工；建筑必须建在己方基地周围范围内</div>
+</div>
+
+<script>
+'use strict';
+// ===================== 基础常量 =====================
+const TAU = Math.PI * 2;
+const WORLD = { w: 9200, h: 6800 };
+const MAX_UNITS = 360;
+const MAX_TEAM = 10;
+
+// 队伍配色：1 绿 / 2 红 / 3 黄，4~10 自定
+const TEAM_COLORS = [
+  null,
+  '#4ade80', // 1 绿
+  '#ff5d4d', // 2 红
+  '#ffd479', // 3 黄
+  '#4a9eff', // 4 蓝
+  '#b07cff', // 5 紫
+  '#3fd9d1', // 6 青
+  '#ff9a3c', // 7 橙
+  '#ff7cc0', // 8 粉
+  '#8fa8bd', // 9 灰蓝
+  '#c99a6b', // 10 棕
+];
+const TEAM_COLORS_DIM = [
+  null,
+  '#2f9e5c', '#a83a30', '#b8923f', '#2b6da8', '#7a54b0',
+  '#2a8f8a', '#b56a28', '#a04f80', '#5f7486', '#8a6742',
+];
+
+const TYPES = {
+  inf:   { name:'步兵', r:7,  hp:130, speed:82,  range:155, dmg:8,  cd:0.75, bullet:{sp:430, r:2},   flying:false, fixed:false, antiGround:true,  antiAir:false },
+  tank:  { name:'坦克', r:13, hp:640, speed:56,  range:205, dmg:26, cd:1.25, bullet:{sp:520, r:3},   flying:false, fixed:false, antiGround:true,  antiAir:false },
+  arty:  { name:'火炮', r:12, hp:310, speed:30,  range:365, dmg:55, cd:2.6,  bullet:{sp:400, r:4.5}, flying:false, fixed:false, antiGround:true,  antiAir:false },
+  fighter:{name:'战斗机', r:10,hp:200, speed:178, range:195, dmg:14, cd:0.6,  bullet:{sp:630, r:2},   flying:true,  fixed:false, antiGround:false, antiAir:true  },
+  attacker:{name:'攻击机', r:12,hp:300, speed:118,range:215, dmg:24, cd:1.4,  bullet:{sp:480, r:3},   flying:true,  fixed:false, antiGround:true,  antiAir:false },
+  turret:{ name:'炮塔', r:14, hp:1100,speed:0,   range:285, dmg:34, cd:1.0,  bullet:{sp:570, r:3.2}, flying:false, fixed:true,  building:true, antiGround:true, antiAir:false },
+  aaTurret:{name:'防空炮塔', r:14, hp:900, speed:0,   range:300, dmg:20, cd:0.9,  bullet:{sp:600, r:2.6}, flying:false, fixed:true,  building:true, antiGround:false, antiAir:true  },
+  // ---- 经济 / 工程 ----
+  harvester:{ name:'矿车', r:10, hp:380, speed:56, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:false },
+  builder:  { name:'建造者', r:8,  hp:220, speed:72, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:false, builder:true },
+  miner:  { name:'自动矿机', r:11, hp:500, speed:0, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:true, building:true, miner:true },
+  // ---- 建筑 ----
+  base:     { name:'基地', r:24, hp:3200, speed:0, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:true, building:true },
+  barracks: { name:'兵营', r:19, hp:1700, speed:0, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:true, building:true },
+  factory:  { name:'机库', r:21, hp:2100, speed:0, range:0, dmg:0, cd:1, bullet:null, flying:false, fixed:true, building:true },
+};
+
+// 单位下单价（沙盒直摆；战争模式走队列）
+const COST = { inf:40, tank:110, arty:140, fighter:150, attacker:170, harvester:90, builder:60, turret:180 };
+// 建筑建造价
+const BCOST = { barracks:250, factory:450, turret:180, aaTurret:200, base:600, miner:120 };
+// 建筑可生产项
+const PRODUCE = {
+  base:     ['inf','harvester','builder'],
+  barracks: ['inf','tank','arty','builder'],
+  factory:  ['fighter','attacker','tank'],
+  turret:   [],
+};
+// 生产耗时（秒）
+const BTIME = { inf:2.4, tank:5.6, arty:7.2, fighter:7.5, attacker:9, harvester:4.6, builder:3.2, turret:6 };
+// 建筑施工耗时（秒，由建造者完成）
+const BUILD_TIME = { barracks:6, factory:8, turret:5, aaTurret:5, base:10, miner:4 };
+
+// 建造范围：基地直径的 5 倍
+const BUILD_RANGE = 5 * TYPES.base.r * 2;
+// 建造者修理速率（每秒回复血量）
+const REPAIR_RATE = 18;
+// 玩家单位被动反击警戒半径：敌人进入此范围才还手，不主动外出索敌
+const ALERT_RADIUS = 180;
+// 自动矿机每秒产出（矿车采矿速率 30/秒 的 1/10）
+const MINER_RATE = 3;
+// 自动矿机只能建在资源点该距离内
+const MINER_RANGE = 90;
+// 矿机必须离施工建造者该距离内（超出需先让建造者靠近）
+const BUILDER_RANGE = 220;
+
+// ===================== 画布与相机 =====================
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let vw = 0, vh = 0, dpr = 1;
+const cam = { x: WORLD.w/2, y: WORLD.h/2, z: 0.78 };
+let topbarBottom = 60;
+
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  vw = cv.clientWidth || window.innerWidth;
+  vh = cv.clientHeight || window.innerHeight;
+  cv.width = Math.round(vw*dpr);
+  cv.height = Math.round(vh*dpr);
+  cam.z = clampZoom(cam.z);
+  const tb = document.getElementById('topbar').getBoundingClientRect();
+  topbarBottom = tb.bottom + 8;
+}
+function clampCam(){
+  const hw = vw/2/cam.z, hh = vh/2/cam.z;
+  // 视野比地图更大时直接居中，避免夹紧公式出现上下限交叉
+  if (hw * 2 >= WORLD.w) cam.x = WORLD.w / 2;
+  else cam.x = Math.min(Math.max(cam.x, hw*0.5), WORLD.w - hw*0.5);
+  if (hh * 2 >= WORLD.h) cam.y = WORLD.h / 2;
+  else cam.y = Math.min(Math.max(cam.y, hh*0.5), WORLD.h - hh*0.5);
+}
+// 缩放范围：放大上限 2.4；缩小下限保证视野跨度最多为两张地图的宽度
+function zBounds(){
+  const span = Math.max(WORLD.w, WORLD.h) * 2;        // 允许看到的最大世界跨度（两张地图宽）
+  const min = Math.max(0.1, Math.max(vw, vh) / span);  // 屏幕越大，下限相应抬高
+  return { min, max: 2.4 };
+}
+function clampZoom(z){
+  const b = zBounds();
+  return Math.min(b.max, Math.max(b.min, z));
+}
+function screenToWorld(sx, sy){
+  return { x: (sx - vw/2)/cam.z + cam.x, y: (sy - vh/2)/cam.z + cam.y };
+}
+
+// ===================== 游戏状态 =====================
+const units = [];
+const bullets = [];
+const fx = [];
+let nextId = 1;
+let paused = false;
+let aiOn = true;
+let aiTimer = 2;
+let selected = [];
+let mode = null; // { kind:'unit'|'build', type }
+const RES = new Array(MAX_TEAM + 1).fill(400); // 1~10 队伍资源
+let playerTeam = 1;
+let aiTeams = new Set([2]);
+let campMap = {}; // team -> 'ally' | 'enemy'（战役室可改；玩家队伍恒为友方）
+let GAME_MODE = 'sandbox';
+let started = false;
+let choosingSpawn = false;
+let gameOver = false;
+const hadBase = {};
+let hoverWorld = null;
+
+function isWar(){ return GAME_MODE === 'war'; }
+
+// 阵营 ID：玩家队伍恒为友方(ally)；其余参战队伍按战役室配置 ally/enemy，未配置默认 enemy
+function campOf(team){
+  if (team === playerTeam) return 'ally';
+  return campMap[team] === 'ally' ? 'ally' : 'enemy';
+}
+function isFriend(team){ return campOf(team) === 'ally'; }
+function isEnemy(team){ return campOf(team) === 'enemy'; }
+// 友方组：玩家队伍 + 战役室标记为友军的 AI
+function inAlly(team){ return team === playerTeam || campMap[team] === 'ally'; }
+// 是否交战：同队伍不打；同属友方组不打；其余互相敌对（不同敌军之间也会打）
+function isHostile(a, b){
+  if (a === b) return false;
+  if (inAlly(a) && inAlly(b)) return false;
+  return true;
+}
+function sameCamp(a, b){ return !isHostile(a, b); }
+
+function spawnUnit(typeKey, team, x, y){
+  if (units.length >= MAX_UNITS) return null;
+  const t = TYPES[typeKey];
+  const u = {
+    id: nextId++, type: typeKey, team,
+    x: Math.max(t.r, Math.min(WORLD.w - t.r, x)),
+    y: Math.max(t.r, Math.min(WORLD.h - t.r, y)),
+    r: t.r, hp: t.hp, maxHp: t.hp,
+    speed: t.speed, range: t.range,
+    dmg: t.dmg, cdMax: t.cd, cd: Math.random()*t.cd,
+    flying: t.flying, fixed: t.fixed,
+    building: !!t.building,
+    builder: !!t.builder,
+    antiAir: !!t.antiAir, antiGround: !!t.antiGround,
+    angle: -Math.PI/2,
+    dest: null, sel: false, flash: 0, think: 0, target: null, orderTarget: null,
+    queue: t.building ? [] : null,
+    rally: null,
+    state: typeKey === 'harvester' ? 'seek' : null,
+    node: null, cargo: 0, mineT: 0,
+    // 施工相关
+    constr: false, buildT: 0, buildMax: 0, builderRef: null,
+    buildTarget: null, repairTarget: null,
+  };
+  units.push(u);
+  if (typeKey === 'base') hadBase[team] = true;
+  return u;
+}
+
+// 地图装饰
+let seed = Math.floor(Math.random() * 1e9);
+function rnd(){ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+// 字符串种子哈希成数字（FNV-1a）
+function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+const CELL = 90;
+const COLS = Math.ceil(WORLD.w / CELL), ROWS = Math.ceil(WORLD.h / CELL);
+const decor = [];
+const roadCells = []; // 泥土道路地块
+const nodes = [];    // 资源矿点
+const trees = [];    // 森林树丛
+const fields = [];  // 麦田地块
+const waterCells = []; // 深蓝河道主体（网格色块）
+const waterAxis = [];  // 每格所在河流的走向：0 横向 1 纵向 2 交汇 -1 无水
+const lightCells = []; // 浅蓝水缘（不可通行）
+const zoneCells = [];  // 整片水域（主体 + 浅蓝水缘 + 沙色滩岸），用于避让
+const bridgeCells = []; // 桥梁地块（土路跨河处）
+
+// 按当前种子重建整张地图（装饰 / 道路 / 矿点）
+function regenerateMap(){
+  decor.length = 0; roadCells.length = 0; nodes.length = 0; trees.length = 0; fields.length = 0; waterCells.length = 0; waterAxis.length = 0; lightCells.length = 0; zoneCells.length = 0; bridgeCells.length = 0;
+
+  // 草地装饰斑
+  for (let i = 0; i < 170; i++){
+    decor.push({ x: rnd()*WORLD.w, y: rnd()*WORLD.h, r: 10 + rnd()*34, k: Math.floor(rnd()*3), a: rnd()*TAU });
+  }
+
+  // 河流：仿道路的网格色块，两条蜿蜒水道拼成水系（先生成以便后续避让）
+  for (let r = 0; r < ROWS; r++){
+    waterCells.push(new Array(COLS).fill(false));
+    waterAxis.push(new Array(COLS).fill(-1)); // -1 无水，0 河沿横向流，1 河沿纵向流，2 交汇
+  }
+  const RIVERS = 2;
+  for (let i = 0; i < RIVERS; i++){
+    const horizontal = i % 2 === 0;
+    let gx, gy;
+    if (horizontal){ gx = -1; gy = Math.floor(rnd() * ROWS); }
+    else { gy = -1; gx = Math.floor(rnd() * COLS); }
+    const half = 2.5 + rnd() * 1.0; // 河道主体半径（格）——加宽后的干流宽度约 5～7 格
+    const ax = horizontal ? 0 : 1;
+    for (let step = 0; step < COLS + ROWS; step++){
+      const rad = Math.ceil(half);
+      for (let dr = -rad; dr <= rad; dr++){
+        for (let dc = -rad; dc <= rad; dc++){
+          const rr = gy + dr, cc = gx + dc;
+          if (rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) continue;
+          if (Math.hypot(dr, dc) <= half){
+            if (waterCells[rr][cc] && waterAxis[rr][cc] !== ax) waterAxis[rr][cc] = 2;
+            else { waterCells[rr][cc] = true; waterAxis[rr][cc] = ax; }
+          }
+        }
+      }
+      const roll = rnd();
+      if (horizontal){
+        gx++;
+        if (roll >= 0.8){ gy = roll < 0.9 ? Math.min(ROWS - 1, gy + 1) : Math.max(0, gy - 1); }
+        if (gx >= COLS) break;
+      } else {
+        gy++;
+        if (roll >= 0.8){ gx = roll < 0.9 ? Math.min(COLS - 1, gx + 1) : Math.max(0, gx - 1); }
+        if (gy >= ROWS) break;
+      }
+    }
+  }
+  // 边缘分层：浅蓝水缘（邻接主体）→ 沙色滩岸（邻接浅蓝），并汇总整片水域 zoneCells
+  const sandCells = [];
+  for (let r = 0; r < ROWS; r++){
+    lightCells.push(new Array(COLS).fill(false));
+    sandCells.push(new Array(COLS).fill(false));
+    zoneCells.push(new Array(COLS).fill(false));
+  }
+  const nearGrid = (r, c, grid) => {
+    for (let dr = -1; dr <= 1; dr++){
+      for (let dc = -1; dc <= 1; dc++){
+        if (!dr && !dc) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && grid[rr][cc]) return true;
+      }
+    }
+    return false;
+  };
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      if (waterCells[r][c]) continue;
+      if (nearGrid(r, c, waterCells)) lightCells[r][c] = true;
+    }
+  }
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      if (waterCells[r][c] || lightCells[r][c]) continue;
+      if (nearGrid(r, c, lightCells)) sandCells[r][c] = true;
+    }
+  }
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      zoneCells[r][c] = waterCells[r][c] || lightCells[r][c] || sandCells[r][c];
+    }
+  }
+  // 点是否落在整片水域（主体 + 水缘 + 滩岸）；pad 为向外多查的邻格数
+  function pointOnRiver(x, y, pad = 0){
+    const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+    for (let dr = -pad; dr <= pad; dr++){
+      for (let dc = -pad; dc <= pad; dc++){
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && zoneCells[rr][cc]) return true;
+      }
+    }
+    return false;
+  }
+
+  // 5 条随机主干路：横纵交替蜿蜒穿越地图，交叉处自然连通；遇水则垂直直线架桥
+  for (let r = 0; r < ROWS; r++) roadCells.push(new Array(COLS).fill(false));
+  for (let r = 0; r < ROWS; r++) bridgeCells.push(new Array(COLS).fill(false));
+  const solidWater = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && (waterCells[r][c] || lightCells[r][c]);
+  // 从 (c,r) 沿方向前进，返回前方连续水格数量（到出水或地图边界为止）
+  function waterSpan(c, r, dc, dr){
+    let n = 0;
+    while (n < 60){
+      c += dc; r += dr;
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) break;
+      if (!solidWater(c, r)) break;
+      n++;
+    }
+    return n;
+  }
+  // 水缘格没有轴向记录：就近找一格水域取河道走向
+  function axisNear(c, r){
+    for (let d = 1; d <= 4; d++){
+      for (let dr = -d; dr <= d; dr++){
+        for (let dc = -d; dc <= d; dc++){
+          const rr = r + dr, cc = c + dc;
+          if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) continue;
+          const a = waterAxis[rr][cc];
+          if (a === 0 || a === 1) return a;
+        }
+      }
+    }
+    return -1;
+  }
+  const MAINS = 5;
+  for (let i = 0; i < MAINS; i++){
+    const horizontal = i % 2 === 0; // 偶数横向、奇数纵向，便于交叉
+    let cx, cy;
+    if (horizontal){ cx = 0; cy = Math.floor(rnd() * ROWS); }
+    else { cy = 0; cx = Math.floor(rnd() * COLS); }
+    let lastSide = false;
+    let straightLeft = 0, psdx = 0, psdy = 0; // 出桥后保持直行的剩余步数
+    for (let step = 0; step < Math.max(COLS, ROWS) + 30; step++){
+      if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) break;
+      if (solidWater(cx, cy)){
+        // 渡河：桥必须垂直河道走向横穿——横向河的桥走南北，纵向河的桥走东西
+        const left = waterSpan(cx, cy, -1, 0), right = waterSpan(cx, cy, 1, 0);
+        const up = waterSpan(cx, cy, 0, -1), down = waterSpan(cx, cy, 0, 1);
+        const ax = (waterAxis[cy][cx] === 0 || waterAxis[cy][cx] === 1) ? waterAxis[cy][cx] : axisNear(cx, cy);
+        let sdx = 0, sdy = 0;
+        if (ax === 0){ sdy = (down >= up) ? 1 : -1; }        // 横向河 → 竖直过桥
+        else if (ax === 1){ sdx = (right >= left) ? 1 : -1; } // 纵向河 → 水平过桥
+        else {
+          // 交汇处无法判定走向：取最窄方向快速穿出
+          let best = { d: left + 1, dx: -1, dy: 0 };
+          if (right + 1 < best.d) best = { d: right + 1, dx: 1, dy: 0 };
+          if (up + 1 < best.d) best = { d: up + 1, dx: 0, dy: -1 };
+          if (down + 1 < best.d) best = { d: down + 1, dx: 0, dy: 1 };
+          sdx = best.dx; sdy = best.dy;
+        }
+        // 预演：确认这条桥能在碰到地图边界前穿出整条河道，否则不铺桥（避免半座断头桥）
+        let pcx = cx, pcy = cy, exitOK = false;
+        for (let g = 0; g < 40; g++){
+          pcx += sdx; pcy += sdy;
+          if (pcx < 0 || pcx >= COLS || pcy < 0 || pcy >= ROWS) break;
+          if (!solidWater(pcx, pcy)){ exitOK = true; break; }
+        }
+        if (!exitOK) break;
+        let guard = 0;
+        while (guard++ < 40){
+          bridgeCells[cy][cx] = true;
+          cx += sdx; cy += sdy;
+          if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) break;
+          if (!solidWater(cx, cy)) break;
+        }
+        if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) break;
+        roadCells[cy][cx] = true; // 对岸落点接回路面
+        // 出桥后先直行几格，避免立刻拐回河里形成阶梯状桥
+        straightLeft = 3; psdx = sdx; psdy = sdy;
+        continue;
+      }
+      roadCells[cy][cx] = true;
+      if (straightLeft > 0){
+        // 刚从桥出来：先直行几格再恢复随机蜿蜒
+        straightLeft--;
+        cx += psdx; cy += psdy;
+        if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) break;
+        continue;
+      }
+      const roll = rnd();
+      if (horizontal){
+        if (roll < 0.78 || lastSide){ cx++; lastSide = false; }
+        else if (roll < 0.89){ cy = Math.min(ROWS - 1, cy + 1); lastSide = true; }
+        else { cy = Math.max(0, cy - 1); lastSide = true; }
+        if (cx >= COLS) break;
+      } else {
+        if (roll < 0.78 || lastSide){ cy++; lastSide = false; }
+        else if (roll < 0.89){ cx = Math.min(COLS - 1, cx + 1); lastSide = true; }
+        else { cx = Math.max(0, cx - 1); lastSide = true; }
+        if (cy >= ROWS) break;
+      }
+    }
+  }
+
+  // 后处理：剥除从主干侧边伸出的孤立短凸起（地图边缘的主干端点保留）
+  const isPath = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS && (roadCells[r][c] || bridgeCells[r][c]);
+  function roadNeighbors(r, c){
+    let n = 0;
+    if (isPath(r - 1, c)) n++;
+    if (isPath(r + 1, c)) n++;
+    if (isPath(r, c - 1)) n++;
+    if (isPath(r, c + 1)) n++;
+    return n;
+  }
+  let changed = true;
+  while (changed){
+    changed = false;
+    for (let r = 0; r < ROWS; r++){
+      for (let c = 0; c < COLS; c++){
+        if (!roadCells[r][c]) continue;
+        const onEdge = r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1;
+        if (onEdge) continue;
+        if (roadNeighbors(r, c) <= 1){ roadCells[r][c] = false; changed = true; }
+      }
+    }
+  }
+
+  // 兜底：仍有落在水上的路格则改判为桥梁（正常流程下方生成时已直接铺桥）
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      if (!roadCells[r][c]) continue;
+      if (waterCells[r][c] || lightCells[r][c]){
+        bridgeCells[r][c] = true;
+        roadCells[r][c] = false;
+      }
+    }
+  }
+
+  // 资源矿点：按种子随机落点，拒绝采样保证互不重叠、离边界留边距、不压土路
+  const N = 14, minD = 190, margin = 90;
+  const pointOnRoad = (x, y) => {
+    const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+    for (let dr = -1; dr <= 1; dr++){
+      for (let dc = -1; dc <= 1; dc++){
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && roadCells[rr][cc]) return true;
+      }
+    }
+    return false;
+  };
+  let tries = 0;
+  while (nodes.length < N && tries < 3000){
+    tries++;
+    const x = margin + rnd() * (WORLD.w - 2 * margin);
+    const y = margin + rnd() * (WORLD.h - 2 * margin);
+    let ok = true;
+    if (pointOnRoad(x, y)) ok = false; // 与道路重合则重新挑位置
+    if (pointOnRiver(x, y)) ok = false; // 不压河流
+    for (const n of nodes){
+      if (Math.hypot(n.x - x, n.y - y) < minD){ ok = false; break; }
+    }
+    if (ok) nodes.push({ x, y, r: 30, amount: 2400, max: 2400 });
+  }
+
+  // 森林：集中成若干大片团块，内部连片成林，避开土路与矿点
+  const FORESTS = 12;
+  for (let f = 0; f < FORESTS; f++){
+    let cx = 0, cy = 0, ok = false, tr = 0;
+    while (!ok && tr < 60){
+      tr++;
+      cx = 200 + rnd() * (WORLD.w - 400);
+      cy = 200 + rnd() * (WORLD.h - 400);
+      ok = !pointOnRoad(cx, cy) && !pointOnRiver(cx, cy) && nodes.every(n => Math.hypot(n.x - cx, n.y - cy) > 160);
+    }
+    if (!ok) continue;
+    const R = 260 + rnd() * 140; // 整片森林半径
+    const nTree = 110 + Math.floor(rnd() * 40);
+    for (let j = 0; j < nTree; j++){
+      // 圆内均匀散布，形成连片林地
+      const a = rnd() * TAU;
+      const rr = R * Math.sqrt(rnd());
+      const tx = cx + Math.cos(a) * rr;
+      const ty = cy + Math.sin(a) * rr * 0.8;
+      if (tx < 60 || tx > WORLD.w - 60 || ty < 60 || ty > WORLD.h - 60) continue;
+      if (pointOnRoad(tx, ty)) continue;
+      if (pointOnRiver(tx, ty)) continue;
+      if (nodes.some(n => Math.hypot(n.x - tx, n.y - ty) < 100)) continue;
+      trees.push({ x: tx, y: ty, s: 0.8 + rnd() * 0.7, shade: Math.floor(rnd() * 3) });
+    }
+  }
+
+  // 零散小树林：小簇散布在开阔地，避开土路与矿点
+  const SPOTS = 60;
+  for (let i = 0; i < SPOTS; i++){
+    let sx = 0, sy = 0, ok = false, tr = 0;
+    while (!ok && tr < 30){
+      tr++;
+      sx = 100 + rnd() * (WORLD.w - 200);
+      sy = 100 + rnd() * (WORLD.h - 200);
+      ok = !pointOnRoad(sx, sy) && !pointOnRiver(sx, sy) && nodes.every(n => Math.hypot(n.x - sx, n.y - sy) > 110);
+    }
+    if (!ok) continue;
+    const nTree = 3 + Math.floor(rnd() * 4);
+    for (let j = 0; j < nTree; j++){
+      const tx = sx + (rnd() - 0.5) * 120;
+      const ty = sy + (rnd() - 0.5) * 100;
+      if (tx < 60 || tx > WORLD.w - 60 || ty < 60 || ty > WORLD.h - 60) continue;
+      if (pointOnRoad(tx, ty)) continue;
+      if (pointOnRiver(tx, ty)) continue;
+      if (nodes.some(n => Math.hypot(n.x - tx, n.y - ty) < 100)) continue;
+      trees.push({ x: tx, y: ty, s: 0.8 + rnd() * 0.7, shade: Math.floor(rnd() * 3) });
+    }
+  }
+
+  // 麦田：大麦田贴路边，小麦田散布；不压路、不压矿点、互不重叠
+  const roadSpots = [];
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      if (roadCells[r][c]) roadSpots.push({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 });
+    }
+  }
+  function tryField(cx, cy, w, h, big){
+    for (const n of nodes){ if (Math.hypot(n.x - cx, n.y - cy) < 130) return false; }
+    for (const f of fields){ if (Math.hypot(f.x - cx, f.y - cy) < (f.w + w) / 2 + 50) return false; }
+    const onRoadExact = (x, y) => {
+      const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+      return r >= 0 && r < ROWS && c >= 0 && c < COLS && roadCells[r][c];
+    };
+    const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
+    // 沿四边按半格步长采样，再抽查内部网格：任一落在路格或河面则拒绝
+    const step = CELL / 2;
+    for (let x = x0; x <= x1; x += step){
+      if (onRoadExact(x, y0) || onRoadExact(x, y1)) return false;
+      if (pointOnRiver(x, y0) || pointOnRiver(x, y1)) return false;
+    }
+    for (let y = y0; y <= y1; y += step){
+      if (onRoadExact(x0, y) || onRoadExact(x1, y)) return false;
+      if (pointOnRiver(x0, y) || pointOnRiver(x1, y)) return false;
+    }
+    for (let x = x0; x <= x1; x += CELL){
+      for (let y = y0; y <= y1; y += CELL){
+        if (onRoadExact(x, y)) return false;
+        if (pointOnRiver(x, y)) return false;
+      }
+    }
+    fields.push({ x: cx, y: cy, w, h, big });
+    return true;
+  }
+  // 3 片较大的麦田
+  for (let i = 0; i < 3; i++){
+    let placed = false, tr = 0;
+    while (!placed && tr < 80){
+      tr++;
+      const s = roadSpots[Math.floor(rnd() * roadSpots.length)];
+      const ang = rnd() * TAU;
+      const cx = s.x + Math.cos(ang) * CELL * 2.0;
+      const cy = s.y + Math.sin(ang) * CELL * 2.0;
+      const w = 240 + rnd() * 50, h = 170 + rnd() * 40;
+      if (cx < 160 || cx > WORLD.w - 160 || cy < 160 || cy > WORLD.h - 160) continue;
+      placed = tryField(cx, cy, w, h, true);
+    }
+  }
+  // 若干小麦田
+  for (let i = 0; i < 12; i++){
+    let placed = false, tr = 0;
+    while (!placed && tr < 40){
+      tr++;
+      let cx, cy;
+      if (rnd() < 0.6 && roadSpots.length){
+        const s = roadSpots[Math.floor(rnd() * roadSpots.length)];
+        const ang = rnd() * TAU;
+        cx = s.x + Math.cos(ang) * CELL * 1.4;
+        cy = s.y + Math.sin(ang) * CELL * 1.4;
+      } else {
+        cx = 120 + rnd() * (WORLD.w - 240);
+        cy = 120 + rnd() * (WORLD.h - 240);
+      }
+      const w = 100 + rnd() * 40, h = 70 + rnd() * 30;
+      if (cx < 100 || cx > WORLD.w - 100 || cy < 100 || cy > WORLD.h - 100) continue;
+      placed = tryField(cx, cy, w, h, false);
+    }
+  }
+}
+regenerateMap();
+
+// ===================== 水域通行判定 / 绕桥寻路 =====================
+// 网格是否不可通行：水面与浅蓝水缘阻挡，桥梁与陆地可走
+function cellSolid(c, r){
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+  if (bridgeCells.length && bridgeCells[r][c]) return false;
+  if (waterCells.length && waterCells[r][c]) return true;
+  if (lightCells.length && lightCells[r][c]) return true;
+  return false;
+}
+// 单位（圆形）能否站在某点：按半径取样，任一点落在水里即不可
+function canStand(u, x, y){
+  if (u.flying) return true;
+  if (x < 0 || y < 0 || x > WORLD.w || y > WORLD.h) return false;
+  const rad = Math.max(4, u.r * 0.8);
+  if (cellSolid(Math.floor(x / CELL), Math.floor(y / CELL))) return false;
+  for (const [ox, oy] of [[rad, 0], [-rad, 0], [0, rad], [0, -rad]]){
+    if (cellSolid(Math.floor((x + ox) / CELL), Math.floor((y + oy) / CELL))) return false;
+  }
+  return true;
+}
+// 把不可通行的目标格替换为附近最近的可通行格
+function nearestPassable(c, r, maxR = 4){
+  if (!cellSolid(c, r)) return { c, r };
+  for (let d = 1; d <= maxR; d++){
+    for (let dr = -d; dr <= d; dr++){
+      for (let dc = -d; dc <= d; dc++){
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== d) continue;
+        const nc = c + dc, nr = r + dr;
+        if (!cellSolid(nc, nr)) return { c: nc, r: nr };
+      }
+    }
+  }
+  return null;
+}
+// 网格 BFS 寻路（只走陆地与桥梁），返回途径点数组
+function bfsPath(sx, sy, gx, gy){
+  const sc = Math.floor(sx / CELL), sr = Math.floor(sy / CELL);
+  let gc = Math.floor(gx / CELL), gr = Math.floor(gy / CELL);
+  const goal = nearestPassable(gc, gr);
+  if (!goal || cellSolid(sc, sr)) return null;
+  gc = goal.c; gr = goal.r;
+  const total = ROWS * COLS;
+  const prev = new Int32Array(total).fill(-1);
+  const seen = new Uint8Array(total);
+  const start = sr * COLS + sc, target = gr * COLS + gc;
+  seen[start] = 1;
+  const q = [start];
+  let head = 0, found = start === target;
+  while (head < q.length && !found){
+    const cur = q[head++];
+    const r = (cur / COLS) | 0, c = cur % COLS;
+    for (let k = 0; k < 4; k++){
+      const nc = c + (k === 0 ? 1 : k === 1 ? -1 : 0);
+      const nr = r + (k === 2 ? 1 : k === 3 ? -1 : 0);
+      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
+      const nk = nr * COLS + nc;
+      if (seen[nk] || cellSolid(nc, nr)) continue;
+      seen[nk] = 1; prev[nk] = cur;
+      if (nk === target){ found = true; break; }
+      q.push(nk);
+    }
+  }
+  if (!found) return null;
+  const cells = [];
+  let cur = target;
+  while (cur !== start){ cells.push(cur); cur = prev[cur]; if (cur < 0) return null; }
+  cells.reverse();
+  // 只保留转折点，减少途径点数量
+  const pts = [];
+  for (let i = 0; i < cells.length; i++){
+    const c = cells[i] % COLS, r = (cells[i] / COLS) | 0;
+    const p = { x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 };
+    if (i === cells.length - 1){ pts.push(p); break; }
+    const nc = cells[i + 1] % COLS, nr = (cells[i + 1] / COLS) | 0;
+    const pc = cells[i - 1] !== undefined ? cells[i - 1] % COLS : -1;
+    const pr = cells[i - 1] !== undefined ? ((cells[i - 1] / COLS) | 0) : -1;
+    if (i > 0){
+      const dx1 = c - pc, dy1 = r - pr, dx2 = nc - c, dy2 = nr - r;
+      if (dx1 === dx2 && dy1 === dy2) continue;
+    }
+    pts.push(p);
+  }
+  // 末尾补真实目标点（若在可通行处）
+  if (!cellSolid(gc, gr)) pts.push({ x: gx, y: gy });
+  return pts;
+}
+// 地面单位移动一步：遇水阻挡则沿单轴滑行，完全挡死返回 false
+function stepGround(u, tx, ty, dt){
+  const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
+  if (d < 0.001) return true;
+  const step = Math.min(u.speed * dt, d);
+  const nx = u.x + dx / d * step, ny = u.y + dy / d * step;
+  if (canStand(u, nx, ny)){ u.x = nx; u.y = ny; return true; }
+  if (canStand(u, nx, u.y)){ u.x = nx; return true; }
+  if (canStand(u, u.x, ny)){ u.y = ny; return true; }
+  return false;
+}
+// 地面单位朝目标行进：直线被水挡住时自动改走桥（BFS 绕路）
+function groundMoveTo(u, tx, ty, dt){
+  const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
+  if (d < 6) return true;
+  // 空中单位：直飞，不受水域限制
+  if (u.flying){
+    const step = Math.min(u.speed * dt, d);
+    u.x += dx / d * step; u.y += dy / d * step;
+    return true;
+  }
+  // 沿用已有路线：目标没变且路线未走完
+  const route = u.route;
+  if (route && Math.hypot(route.tx - tx, route.ty - ty) < 30){
+    if (!route.pts) return false; // 无路可走
+    while (route.i < route.pts.length){
+      const w = route.pts[route.i];
+      if (Math.hypot(w.x - u.x, w.y - u.y) < CELL * 0.7){ route.i++; continue; }
+      stepGround(u, w.x, w.y, dt);
+      return true;
+    }
+    u.route = null;
+    return true;
+  }
+  // 先试直线一步
+  const step = Math.min(u.speed * dt, d);
+  const nx = u.x + dx / d * step, ny = u.y + dy / d * step;
+  // 目标点本身在水里：走到岸边即止，不规划路线（避免每帧搜索）
+  if (cellSolid(Math.floor(tx / CELL), Math.floor(ty / CELL))){
+    if (canStand(u, nx, ny)){ u.x = nx; u.y = ny; return true; }
+    stepGround(u, tx, ty, dt);
+    u.route = { tx, ty, pts: null, i: 0 };
+    return false;
+  }
+  if (canStand(u, nx, ny)){ u.x = nx; u.y = ny; return true; }
+  // 直线被水挡住：规划绕桥路线
+  const pts = bfsPath(u.x, u.y, tx, ty);
+  u.route = { tx, ty, pts, i: 0 };
+  return false;
+}
+
+function nearestNode(x, y, minAmount){
+  let best = null, bd = Infinity;
+  for (const n of nodes){
+    if (n.amount <= (minAmount || 0)) continue;
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < bd){ bd = d; best = n; }
+  }
+  return best;
+}
+function nearestBase(team, x, y){
+  let best = null, bd = Infinity;
+  for (const u of units){
+    if (u.team !== team || u.type !== 'base' || u.hp <= 0) continue;
+    const d = Math.hypot(u.x - x, u.y - y);
+    if (d < bd){ bd = d; best = u; }
+  }
+  return best;
+}
+function inBuildRange(team, x, y){
+  for (const u of units){
+    if (u.team === team && u.type === 'base' && u.hp > 0){
+      if (Math.hypot(u.x - x, u.y - y) <= BUILD_RANGE) return true;
+    }
+  }
+  return false;
+}
+// 目标点建造范围内是否已存在另一座基地（任意队伍）
+function baseConflict(x, y){
+  for (const u of units){
+    if (u.type !== 'base' || u.hp <= 0) continue;
+    if (Math.hypot(u.x - x, u.y - y) <= BUILD_RANGE) return true;
+  }
+  return false;
+}
+
+// ===================== 输入处理 =====================
+const pointers = new Map();
+let selRect = null;
+let pinchDist = 0;
+let lastTap = null; // 双击检测：{x,y,t}
+
+function localPos(e){
+  const rect = cv.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+function minimapRect(){
+  const w = Math.min(120, vw*0.28);
+  const h = w * WORLD.h / WORLD.w;
+  return { x: vw - w - 10, y: topbarBottom + 6, w, h };
+}
+function unitAt(wx, wy){
+  let best = null, bd = Infinity;
+  for (const u of units){
+    const d = Math.hypot(u.x - wx, u.y - wy);
+    if (d < u.r + 10 && d < bd){ bd = d; best = u; }
+  }
+  return best;
+}
+function clearSelection(){ selected.forEach(u => u.sel = false); selected = []; }
+function selectOnly(u){ clearSelection(); if (u){ u.sel = true; selected.push(u); } refreshProd(); }
+
+function selectByRect(){
+  if (!selRect) return;
+  const x0 = Math.min(selRect.x0, selRect.x1), x1 = Math.max(selRect.x0, selRect.x1);
+  const y0 = Math.min(selRect.y0, selRect.y1), y1 = Math.max(selRect.y0, selRect.y1);
+  if (x1 - x0 < 6 && y1 - y0 < 6) return;
+  const a = screenToWorld(x0, y0), b = screenToWorld(x1, y1);
+  clearSelection();
+  for (const u of units){
+    if (u.team !== playerTeam) continue;
+    if (u.x > a.x && u.x < b.x && u.y > a.y && u.y < b.y){ u.sel = true; selected.push(u); }
+  }
+  refreshProd();
+}
+
+function commandMove(tx, ty){
+  if (!selected.length) return;
+  const n = selected.length;
+  selected.forEach((u, i) => {
+    u.orderTarget = null;
+    u.repairTarget = null;
+    const ring = Math.floor(Math.sqrt(i + 1));
+    const ang = i * 2.39996;
+    const rad = ring * (26 + Math.min(n, 12) * 0.4);
+    u.dest = { x: tx + Math.cos(ang) * rad, y: ty + Math.sin(ang) * rad };
+  });
+  fx.push({ x: tx, y: ty, r: 4, life: 0.5, max: 0.5, kind: 'order' });
+}
+function commandAttack(tgt){
+  if (!selected.length) return;
+  selected.forEach(u => { u.orderTarget = tgt; u.dest = null; });
+  fx.push({ x: tgt.x, y: tgt.y, r: 8, life: 0.6, max: 0.6, kind: 'order' });
+}
+
+function setMode(m){
+  mode = m;
+  document.querySelectorAll('.spawn').forEach(b => {
+    let on = false;
+    if (m){
+      if (m.kind === 'build') on = b.dataset.build === m.type;
+      else on = b.dataset.type === m.type;
+    }
+    b.classList.toggle('on', on);
+  });
+}
+
+function spend(team, n){
+  if (RES[team] < n) return false;
+  RES[team] -= n;
+  return true;
+}
+
+// 沙盒快速放置单位：当前玩家队伍免费
+function placeUnit(type, team, x, y){
+  if (isWar()){ tip('战争模式不能直接摆放单位，请用建筑队列生产'); return false; }
+  const u = spawnUnit(type, team, x, y);
+  if (!u) return false;
+  fx.push({ x, y, r: 30, life: 0.35, max: 0.35, kind: 'spawn', team });
+  return true;
+}
+
+// 由建造者施工建造建筑（校验基地范围）
+function startConstruction(type, x, y, team, builder){
+  // 建筑不能建在水面上
+  if (type !== 'base' && cellSolid(Math.floor(x / CELL), Math.floor(y / CELL))){
+    if (team === playerTeam) tip('不能在水面上建造');
+    return false;
+  }
+  if (type === 'base'){
+    // 基地之间需保持距离：建造范围内不能已有另一座基地
+    if (baseConflict(x, y)){
+      if (team === playerTeam) tip('建造范围内已有另一座基地，无法在此放置基地');
+      return false;
+    }
+  } else if (type === 'miner'){
+    // 自动矿机只能建在资源点附近，且必须离施工建造者足够近
+    let near = false;
+    for (const n of nodes){ if (Math.hypot(n.x - x, n.y - y) <= MINER_RANGE){ near = true; break; } }
+    if (!near){
+      if (team === playerTeam) tip('自动矿机只能建造在资源点附近（' + MINER_RANGE + ' 米内）');
+      return false;
+    }
+    if (builder && Math.hypot(builder.x - x, builder.y - y) > BUILDER_RANGE){
+      if (team === playerTeam) tip('离建造者太远，需建造者靠近矿点后再放置');
+      return false;
+    }
+  } else if (!inBuildRange(team, x, y)){
+    if (team === playerTeam) tip('超出基地建造范围（基地周围 ' + BUILD_RANGE + ' 米内）');
+    return false;
+  }
+  const cost = BCOST[type] || 0;
+  if (!spend(team, cost)){
+    if (team === playerTeam) tip('资源不足：' + TYPES[type].name + ' 需要 ' + cost);
+    return false;
+  }
+  const u = spawnUnit(type, team, x, y);
+  if (!u){ RES[team] += cost; return false; }
+  u.constr = true;
+  u.buildT = 0;
+  u.buildMax = BUILD_TIME[type] || 6;
+  u.hp = Math.max(60, Math.round(u.maxHp * 0.25));
+  u.builderRef = builder ? builder.id : null;
+  if (builder) builder.buildTarget = u;
+  fx.push({ x, y, r: u.r * 2.2, life: 0.5, max: 0.5, kind: 'spawn', team });
+  if (team === playerTeam){ tip('建造者前往施工「' + TYPES[type].name + '」'); refreshProd(); }
+  return true;
+}
+
+// 加入生产队列
+function enqueue(b, type){
+  if (!b.queue) return;
+  const allowed = PRODUCE[b.type] || [];
+  if (allowed.indexOf(type) === -1) return;
+  if (b.queue.length >= 5){
+    if (b.team === playerTeam) tip('队列已满（上限 5）');
+    return;
+  }
+  const cost = COST[type] || 0;
+  if (!spend(b.team, cost)){
+    if (b.team === playerTeam) tip('资源不足：还差 ' + (cost - RES[b.team]));
+    return;
+  }
+  b.queue.push({ type: type, t: BTIME[type], total: BTIME[type] });
+  if (b.team === playerTeam) refreshProd();
+}
+
+function finishProduce(b, type){
+  const ang = Math.random() * TAU;
+  const rr = b.r + 26;
+  const nu = spawnUnit(type, b.team, b.x + Math.cos(ang) * rr, b.y + Math.sin(ang) * rr);
+  if (!nu) return;
+  // 建造者是工程单位，不跟随进攻集结点；待命后由 AI 经济逻辑指派施工 / 铺矿机
+  if (b.rally && type !== 'builder') nu.dest = { x: b.rally.x, y: b.rally.y };
+  fx.push({ x: b.x + Math.cos(ang) * rr, y: b.y + Math.sin(ang) * rr, r: 26, life: 0.4, max: 0.4, kind: 'spawn', team: b.team });
+}
+function updateProduction(b, dt){
+  if (!b.queue || !b.queue.length) return;
+  const item = b.queue[0];
+  item.t -= dt;
+  if (item.t <= 0){
+    b.queue.shift();
+    finishProduce(b, item.type);
+    if (b.team === playerTeam) refreshProd();
+  }
+}
+
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  const p = localPos(e);
+  pointers.set(e.pointerId, { x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false, type: e.pointerType, button: e.button });
+  try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  if (pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const p = localPos(e);
+  hoverWorld = screenToWorld(p.x, p.y);
+  const st = pointers.get(e.pointerId);
+  if (!st) return;
+  const dx = p.x - st.x, dy = p.y - st.y;
+  st.x = p.x; st.y = p.y;
+  if (Math.hypot(p.x - st.sx, p.y - st.sy) > 8) st.moved = true;
+  if (pointers.size >= 2){
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0 && d > 0){
+      const k = d / pinchDist;
+      cam.z = clampZoom(cam.z * (1 + (k - 1) * 0.9));
+      clampCam();
+    }
+    pinchDist = d;
+    return;
+  }
+  if (!st.moved) return;
+  const isMouseLeftSelect = (st.type === 'mouse' && st.button === 0 && !mode && !choosingSpawn);
+  if (isMouseLeftSelect) selRect = { x0: st.sx, y0: st.sy, x1: p.x, y1: p.y };
+  else { cam.x -= dx / cam.z; cam.y -= dy / cam.z; clampCam(); }
+});
+cv.addEventListener('pointerup', e => {
+  const st = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (!st) return;
+  if (pointers.size > 0){ selRect = null; return; }
+  if (!st.moved) handleTap(st.x, st.y, st.button);
+  else if (selRect) selectByRect();
+  selRect = null; pinchDist = 0;
+});
+cv.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); selRect = null; });
+
+function handleTap(sx, sy, button){
+  if (gameOver) return;
+  const mm = minimapRect();
+  if (sx >= mm.x && sx <= mm.x + mm.w && sy >= mm.y && sy <= mm.y + mm.h){
+    cam.x = (sx - mm.x) / mm.w * WORLD.w;
+    cam.y = (sy - mm.y) / mm.h * WORLD.h;
+    clampCam(); return;
+  }
+  const w = screenToWorld(sx, sy);
+  if (choosingSpawn){ placeSpawn(w.x, w.y); return; }
+
+  // 右键：仅用于取消放置模式，不再下达移动 / 攻击 / 修理指令
+  if (button === 2){
+    if (mode){ setMode(null); tip('已取消放置'); }
+    return;
+  }
+
+  if (mode){
+    if (mode.kind === 'build'){
+      const bld = selected.find(u => u.team === playerTeam && u.type === 'builder' && u.hp > 0);
+      if (!bld){ tip('需要先选中一个己方建造者（基地 / 兵营可生产）'); return; }
+      startConstruction(mode.type, w.x, w.y, playerTeam, bld);
+    } else {
+      placeUnit(mode.type, playerTeam, w.x, w.y);
+    }
+    return;
+  }
+
+  // 双击检测（左键）：300ms 内、点位接近即判定双击
+  const now = performance.now();
+  const isDbl = lastTap && (now - lastTap.t < 300) && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 30;
+  lastTap = { x: sx, y: sy, t: now };
+
+  // 双击 = 向该点移动
+  if (isDbl){
+    if (selected.length) commandMove(w.x, w.y);
+    return;
+  }
+
+  // 单击 = 选择
+  const hit = unitAt(w.x, w.y);
+  const builders = selected.filter(u => u.type === 'builder' && u.team === playerTeam && u.hp > 0);
+
+  // 建造者选中：单击点己方受损单位 → 修理（工程指令，保留）
+  if (builders.length && hit && hit.team === playerTeam && hit.hp < hit.maxHp && !selected.includes(hit)){
+    builders.forEach(b => { b.repairTarget = hit; b.dest = null; });
+    fx.push({ x: hit.x, y: hit.y, r: 8, life: 0.6, max: 0.6, kind: 'order' });
+    tip('建造者前往修理「' + TYPES[hit.type].name + '」');
+    return;
+  }
+
+  if (hit && hit.team === playerTeam){ selectOnly(hit); refreshProd(); return; }
+  if (selected.length){
+    // 选中己方单位后点击敌方单位 → 手动集火该目标
+    if (hit && isHostile(hit.team, playerTeam)){
+      commandAttack(hit); return;
+    }
+    if (selected.length === 1 && selected[0].building){
+      selected[0].rally = { x: w.x, y: w.y };
+      fx.push({ x: w.x, y: w.y, r: 6, life: 0.7, max: 0.7, kind: 'order' });
+      tip('集结点已设置，新单位会前往此处'); return;
+    }
+  } else { clearSelection(); refreshProd(); }
+}
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = localPos(e);
+  const before = screenToWorld(p.x, p.y);
+  const k = e.deltaY > 0 ? 0.88 : 1.14;
+  cam.z = clampZoom(cam.z * k);
+  const after = screenToWorld(p.x, p.y);
+  cam.x += before.x - after.x; cam.y += before.y - after.y;
+  clampCam();
+}, { passive: false });
+
+// ===================== UI 绑定 =====================
+document.querySelectorAll('.spawn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const buildType = btn.dataset.build;
+    if (buildType){
+      if (mode && mode.kind === 'build' && mode.type === buildType){ setMode(null); tip('已取消建造'); return; }
+      setMode({ kind: 'build', type: buildType });
+      tip('选中己方建造者后，点击地图放置「' + TYPES[buildType].name + '」（限基地范围内）');
+      return;
+    }
+    const type = btn.dataset.type;
+    if (mode && mode.kind === 'unit' && mode.type === type){ setMode(null); tip('已取消放置'); }
+    else { setMode({ kind: 'unit', type: type }); tip('点击地图放置「' + TYPES[type].name + '」（队伍 ' + playerTeam + '）'); }
+  });
+});
+
+const prodRow = document.getElementById('prodRow');
+const rowBuild = document.getElementById('rowBuild');
+const rowUnits = document.getElementById('rowUnits');
+const prodBtns = document.getElementById('prodBtns');
+const qbox = document.getElementById('qbox');
+let prodBuilding = null;
+let prodKey = '';
+
+function buildProdButtons(b){
+  const list = PRODUCE[b.type] || [];
+  const key = b.id + '|' + b.type + '|' + list.join(',');
+  if (key === prodKey) return;
+  prodKey = key;
+  prodBtns.innerHTML = '';
+  if (!list.length){ prodBtns.innerHTML = '<span class="qbox">该建筑不生产单位</span>'; return; }
+  for (const t of list){
+    const el = document.createElement('button');
+    el.className = 'spawn';
+    el.dataset.prodType = t;
+    el.innerHTML = TYPES[t].name + '<small>' + (COST[t] || 0) + '</small>';
+    el.addEventListener('click', () => enqueue(b, t));
+    prodBtns.appendChild(el);
+  }
+}
+function refreshQueue(){
+  if (!prodBuilding || !prodBuilding.queue) return;
+  const q = prodBuilding.queue;
+  if (!q.length){ if (qbox.textContent !== '队列空闲') qbox.textContent = '队列空闲'; return; }
+  qbox.innerHTML = '';
+  q.forEach((item) => {
+    const cell = document.createElement('div');
+    cell.className = 'qcell';
+    cell.textContent = TYPES[item.type].name.slice(0, 2);
+    const bar = document.createElement('i');
+    bar.style.width = (100 * Math.max(0, 1 - item.t / item.total)) + '%';
+    cell.appendChild(bar);
+    qbox.appendChild(cell);
+  });
+}
+function refreshProd(){
+  const sel = (selected.length === 1 && selected[0].team === playerTeam && selected[0].hp > 0) ? selected[0] : null;
+  const selBuilding = sel && sel.building ? sel : null;
+  const selBuilder = sel && sel.builder ? sel : null;
+
+  // 建筑选中：只显示可生产单位，永不显示建筑按钮
+  if (selBuilding){
+    prodBuilding = selBuilding;
+    prodRow.classList.add('show');
+    rowBuild.classList.remove('show');
+    rowUnits.style.display = 'none';
+    buildProdButtons(selBuilding);
+    refreshQueue();
+    return;
+  }
+  // 建造者选中：只显示可建造建筑，永不显示单位按钮
+  if (selBuilder){
+    prodBuilding = null;
+    prodRow.classList.remove('show');
+    prodBtns.innerHTML = ''; qbox.innerHTML = ''; prodKey = '';
+    rowBuild.classList.add('show');
+    rowUnits.style.display = 'none';
+    return;
+  }
+  // 未选中：恢复默认（战争模式隐藏自由摆单位行，由 startGame 控制）
+  prodBuilding = null;
+  prodRow.classList.remove('show');
+  rowBuild.classList.remove('show');
+  prodBtns.innerHTML = ''; qbox.innerHTML = ''; prodKey = '';
+  if (!isWar()) rowUnits.style.display = 'flex';
+}
+
+document.getElementById('btnSupply').addEventListener('click', () => { RES[playerTeam] += 500; tip('补给 +500（队伍 ' + playerTeam + '）'); });
+document.getElementById('btnPause').addEventListener('click', e => {
+  paused = !paused;
+  e.currentTarget.textContent = paused ? '继续' : '暂停';
+  e.currentTarget.classList.toggle('on', paused);
+});
+document.getElementById('btnAll').addEventListener('click', () => {
+  clearSelection();
+  for (const u of units){ if (u.team === playerTeam){ u.sel = true; selected.push(u); } }
+  tip('已全选队伍 ' + playerTeam + ' 共 ' + selected.length + ' 个单位');
+  refreshProd();
+});
+document.getElementById('btnDeselect').addEventListener('click', () => {
+  clearSelection();
+  refreshProd();
+  tip('已取消选择');
+});
+document.getElementById('btnClear').addEventListener('click', () => {
+  units.length = 0; bullets.length = 0; fx.length = 0;
+  clearSelection(); refreshProd();
+  for (const k in hadBase) delete hadBase[k];
+  tip('战场已清空');
+});
+document.getElementById('btnAI').addEventListener('click', e => {
+  aiOn = !aiOn;
+  e.currentTarget.textContent = aiOn ? 'AI 开' : 'AI 关';
+  e.currentTarget.classList.toggle('on', aiOn);
+});
+document.getElementById('btnTeam').addEventListener('click', e => {
+  const bar = document.getElementById('teamBar');
+  const hidden = bar.classList.toggle('hidden');
+  e.currentTarget.classList.toggle('on', !hidden);
+});
+
+let tipTimer = 0;
+const tipEl = document.getElementById('tip');
+const tipDefault = '选中建造者后点建造按钮施工；矿车自动往返矿点采矿';
+const tipWar = '战争模式：先出矿车采矿与建造者，再造兵营 / 机库生产部队';
+function tip(msg){ tipEl.textContent = msg; tipTimer = 2.6; }
+
+// ===================== 战斗逻辑 =====================
+// 实时索敌：每次扫描全场所有敌对单位，按距离 + 易击杀度综合评分，不锁定固定队伍
+// 攻击者能否命中目标：按对空 / 对地能力筛选
+function canHit(att, e){
+  if (e.flying && !att.antiAir) return false;
+  if (!e.flying && !att.antiGround) return false;
+  return true;
+}
+// 隐蔽：步兵藏在树丛中时，敌方自动索敌无法发现（建筑 / 飞机 / 载具不隐蔽）
+function unitHidden(u){
+  if (u.type !== 'inf') return false;
+  for (const t of trees){
+    if (Math.hypot(u.x - t.x, u.y - t.y) < 13 * t.s) return true;
+  }
+  return false;
+}
+// 载具类型：经过树林会直接压坏树木
+const VEHICLE_TYPES = ['tank', 'arty', 'harvester'];
+function crushTrees(u){
+  for (let i = trees.length - 1; i >= 0; i--){
+    const t = trees[i];
+    if (Math.hypot(u.x - t.x, u.y - t.y) < 13 * t.s + u.r){
+      trees.splice(i, 1);
+      fx.push({ x: t.x, y: t.y, r: 12 * t.s, life: 0.5, max: 0.5, kind: 'leaf' });
+    }
+  }
+}
+function findTarget(u){
+  let best = null, score = Infinity;
+  for (const e of units){
+    if (sameCamp(e.team, u.team) || e.hp <= 0) continue;
+    if (!canHit(u, e)) continue;
+    if (unitHidden(e)) continue;
+    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    // 距离为主；已损血的目标更容易击杀，略微优先
+    const s = d + (e.maxHp - e.hp) * 0.15;
+    if (s < score){ score = s; best = e; }
+  }
+  return best;
+}
+// 被动反击：只找进入警戒半径内的就近敌人
+function findNearbyHostile(u, radius){
+  let best = null, bd = Infinity;
+  for (const e of units){
+    if (sameCamp(e.team, u.team) || e.hp <= 0) continue;
+    if (!canHit(u, e)) continue;
+    if (unitHidden(e)) continue;
+    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    if (d <= radius && d < bd){ bd = d; best = e; }
+  }
+  return best;
+}
+function lerpAngle(a, b, t){
+  let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  return a + d * t;
+}
+function fire(u, tgt){
+  const b = TYPES[u.type].bullet;
+  const ang = Math.atan2(tgt.y - u.y, tgt.x - u.x) + (Math.random() - 0.5) * 0.06;
+  bullets.push({
+    x: u.x + Math.cos(ang) * (u.r + 5), y: u.y + Math.sin(ang) * (u.r + 5),
+    vx: Math.cos(ang) * b.sp, vy: Math.sin(ang) * b.sp,
+    r: b.r, dmg: u.dmg, team: u.team, life: 1.4, color: TEAM_COLORS[u.team],
+    antiAir: u.antiAir, antiGround: u.antiGround
+  });
+  fx.push({ x: u.x + Math.cos(ang) * (u.r + 6), y: u.y + Math.sin(ang) * (u.r + 6), r: 7, life: 0.12, max: 0.12, kind: 'muzzle', team: u.team });
+}
+
+// 战斗单位：可移动攻击（移动中也能开火，接敌会逼近到射程内）
+function updateUnit(u, dt){
+  if (u.range > 0){
+    u.think -= dt;
+    if (u.think <= 0){
+      u.think = 0.12 + Math.random() * 0.08;
+      if (u.team === playerTeam){
+        // 玩家单位被动反击：仅锁定进入警戒圈的敌人，不主动外出索敌
+        u.target = findNearbyHostile(u, ALERT_RADIUS);
+      } else {
+        u.target = findTarget(u);
+      }
+    }
+    if (u.target && u.target.hp <= 0) u.target = null;
+  } else { u.target = null; }
+
+  // 手动集火目标优先；否则用自动索敌目标
+  let tgt = null;
+  if (u.orderTarget){
+    if (u.orderTarget.hp > 0 && isHostile(u.orderTarget.team, u.team) && canHit(u, u.orderTarget)) tgt = u.orderTarget;
+    else u.orderTarget = null;
+  }
+  if (!tgt) tgt = u.target;
+  const dist = tgt ? Math.hypot(tgt.x - u.x, tgt.y - u.y) : Infinity;
+
+  // 移动：接敌逼近 / 执行命令点；开火不打断移动
+  if (!u.fixed){
+    let mx = null, my = null;
+    if (tgt && dist > u.range * 0.75){ mx = tgt.x; my = tgt.y; }
+    else if (u.dest){ mx = u.dest.x; my = u.dest.y; }
+    if (mx !== null){
+      const d = Math.hypot(mx - u.x, my - u.y);
+      if (d > 6) groundMoveTo(u, mx, my, dt);
+      else if (!tgt) u.dest = null;
+    }
+  }
+
+  let aim = null;
+  if (tgt) aim = Math.atan2(tgt.y - u.y, tgt.x - u.x);
+  else if (u.dest) aim = Math.atan2(u.dest.y - u.y, u.dest.x - u.x);
+  if (aim !== null) u.angle = lerpAngle(u.angle, aim, 1 - Math.exp(-7 * dt));
+
+  if (u.cd > 0) u.cd -= dt;
+  if (tgt && dist <= u.range && u.cd <= 0){ u.cd = u.cdMax; fire(u, tgt); }
+  if (u.flash > 0) u.flash -= dt;
+}
+
+// 建造者：前往施工建筑旁待命
+function updateBuilder(u, dt){
+  // 修理指令优先于施工
+  const rep = u.repairTarget;
+  if (rep){
+    if (rep.hp <= 0){ u.repairTarget = null; }
+    else {
+      const dx = rep.x - u.x, dy = rep.y - u.y, d = Math.hypot(dx, dy);
+      const stop = rep.r + 16;
+      if (d > stop){
+        groundMoveTo(u, rep.x, rep.y, dt);
+      } else {
+        rep.hp = Math.min(rep.maxHp, rep.hp + REPAIR_RATE * dt);
+        if (Math.random() < dt * 8){
+          fx.push({ x: rep.x + (Math.random()-0.5)*rep.r, y: rep.y + (Math.random()-0.5)*rep.r, r: 5, life: 0.3, max: 0.3, kind: 'spawn', team: u.team });
+        }
+        if (rep.hp >= rep.maxHp) u.repairTarget = null;
+      }
+      u.angle = Math.atan2(dy, dx);
+      return;
+    }
+  }
+  // 手动移动指令（双击地面 / 点地面）优先于待命施工
+  if (u.dest){
+    const d = Math.hypot(u.dest.x - u.x, u.dest.y - u.y);
+    if (d > 6){
+      groundMoveTo(u, u.dest.x, u.dest.y, dt);
+      u.angle = Math.atan2(u.dest.y - u.y, u.dest.x - u.x);
+    } else { u.dest = null; }
+    return;
+  }
+  // 施工任务
+  const t = u.buildTarget;
+  if (!t || t.hp <= 0){ u.buildTarget = null; return; }
+  const dx = t.x - u.x, dy = t.y - u.y, d = Math.hypot(dx, dy);
+  const stop = t.r + 18;
+  if (d > stop){
+    groundMoveTo(u, t.x, t.y, dt);
+  }
+  u.angle = Math.atan2(dy, dx);
+}
+
+// 给未完工建筑就近补派一名闲置建造者（原建造者掉线 / 阵亡后防止工地烂尾、建造者闲置）
+function assignBuilderTo(building){
+  const idle = units.find(u => u.team === building.team && u.type === 'builder' && u.hp > 0 && !u.buildTarget);
+  if (!idle) return false;
+  building.builderRef = idle.id;
+  idle.buildTarget = building;
+  return true;
+}
+
+// 建筑施工进度：建造者在旁才推进
+function updateConstruction(b, dt){
+  if (!b.constr) return;
+  let bld = null;
+  if (b.builderRef){
+    bld = units.find(u => u.id === b.builderRef && u.hp > 0);
+    if (!bld) b.builderRef = null;
+  }
+  // 原建造者已掉线：补派一名同队闲置建造者接手工地
+  if (!bld) assignBuilderTo(b);
+  if (b.builderRef){
+    bld = units.find(u => u.id === b.builderRef && u.hp > 0);
+  }
+  if (bld && Math.hypot(bld.x - b.x, bld.y - b.y) < b.r + 26){
+    b.buildT += dt;
+    if (b.buildT >= b.buildMax){
+      b.constr = false;
+      b.hp = b.maxHp;
+      if (bld) bld.buildTarget = null;
+      fx.push({ x: b.x, y: b.y, r: b.r * 2, life: 0.5, max: 0.5, kind: 'spawn', team: b.team });
+    }
+  }
+}
+
+// 自动矿机：静态持续产出资源（矿车采矿速率的 1/10）
+function updateMiner(u, dt){
+  if (u.constr) return; // 施工完成后才开始产出
+  RES[u.team] += MINER_RATE * dt;
+  if (Math.random() < dt * 3){
+    fx.push({ x: u.x + (Math.random() - 0.5) * u.r, y: u.y - u.r, r: 4, life: 0.4, max: 0.4, kind: 'spawn', team: u.team });
+  }
+}
+
+function updateHarvester(u, dt){
+  const base = nearestBase(u.team, u.x, u.y);
+  if (u.state === 'mine'){
+    u.dest = null; u.mineT -= dt;
+    if (u.node){ const cut = Math.min(u.node.amount, 30 * dt); u.node.amount -= cut; u.cargo += cut; }
+    if (u.mineT <= 0 || !u.node || u.node.amount <= 0 || u.cargo >= 70) u.state = base ? 'return' : 'seek';
+    if (base) u.dest = { x: base.x, y: base.y };
+    return;
+  }
+  if (u.state === 'return'){
+    if (!base){ u.state = 'seek'; return; }
+    u.dest = { x: base.x, y: base.y };
+    if (Math.hypot(base.x - u.x, base.y - u.y) < base.r + u.r + 8){
+      if (u.cargo > 0){
+        RES[u.team] += Math.round(u.cargo);
+        fx.push({ x: u.x, y: u.y, r: 20, life: 0.55, max: 0.55, kind: 'spawn', team: u.team });
+        u.cargo = 0;
+      }
+      u.state = 'seek'; u.node = null;
+    }
+    return;
+  }
+  if (!u.node || u.node.amount <= 0) u.node = nearestNode(u.x, u.y, 0);
+  if (!u.node){ if (base) u.dest = { x: base.x + (u.id % 3 - 1) * 30, y: base.y + 40 }; return; }
+  u.dest = { x: u.node.x, y: u.node.y };
+  if (Math.hypot(u.node.x - u.x, u.node.y - u.y) < u.node.r + u.r + 4){
+    u.state = 'mine'; u.mineT = 2.2; u.dest = null;
+  }
+}
+
+function updateBullets(dt){
+  for (let i = bullets.length - 1; i >= 0; i--){
+    const b = bullets[i];
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    let dead = b.life <= 0 || b.x < -50 || b.y < -50 || b.x > WORLD.w + 50 || b.y > WORLD.h + 50;
+    if (!dead){
+      for (const u of units){
+        if (sameCamp(u.team, b.team) || u.hp <= 0) continue;
+        if (u.flying && !b.antiAir) continue;
+        if (!u.flying && !b.antiGround) continue;
+        const d = Math.hypot(u.x - b.x, u.y - b.y);
+        if (d < u.r + b.r + 2){
+          u.hp -= b.dmg; u.flash = 0.18; dead = true;
+          fx.push({ x: b.x, y: b.y, r: 9, life: 0.2, max: 0.2, kind: 'hit', team: b.team });
+          break;
+        }
+      }
+    }
+    if (dead) bullets.splice(i, 1);
+  }
+}
+
+function separate(){
+  const list = units;
+  for (let iter = 0; iter < 2; iter++){
+    for (let i = 0; i < list.length; i++){
+      const a = list[i];
+      for (let j = i + 1; j < list.length; j++){
+        const b = list[j];
+        if (a.flying || b.flying) continue;
+        if (a.hp <= 0 || b.hp <= 0) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const min = a.r + b.r;
+        if (d >= min) continue;
+        const ov = (min - d), nx = dx / d, ny = dy / d;
+        const aMove = !a.fixed, bMove = !b.fixed;
+        if (aMove && bMove){ a.x -= nx * ov * 0.5; a.y -= ny * ov * 0.5; b.x += nx * ov * 0.5; b.y += ny * ov * 0.5; }
+        else if (aMove){ a.x -= nx * ov; a.y -= ny * ov; }
+        else if (bMove){ b.x += nx * ov; b.y += ny * ov; }
+      }
+    }
+  }
+  for (const u of list){
+    u.x = Math.max(u.r, Math.min(WORLD.w - u.r, u.x));
+    u.y = Math.max(u.r, Math.min(WORLD.h - u.r, u.y));
+    // 推挤后若被挤进水面，拉回最近的可通行格
+    if (!u.fixed && !canStand(u, u.x, u.y)){
+      const p = nearestPassable(Math.floor(u.x / CELL), Math.floor(u.y / CELL), 6);
+      if (p){ u.x = p.c * CELL + CELL / 2; u.y = p.r * CELL + CELL / 2; u.route = null; }
+    }
+  }
+}
+
+function updateFx(dt){
+  for (let i = fx.length - 1; i >= 0; i--){ fx[i].life -= dt; if (fx[i].life <= 0) fx.splice(i, 1); }
+}
+
+// ---- AI 辅助查询 ----
+function findBuilding(team, type){
+  for (const u of units){ if (u.team === team && u.type === type && u.hp > 0 && u.building) return u; }
+  return null;
+}
+function countUnits(team, type){
+  let n = 0;
+  for (const u of units){ if (u.team === team && u.type === type && u.hp > 0) n++; }
+  return n;
+}
+// 队伍某类单位在各建筑队列里的待产出数量（避免门槛只看在场单位、反复排队堆单）
+function countQueued(team, type){
+  let n = 0;
+  for (const u of units){
+    if (u.team !== team || !u.queue) continue;
+    for (const q of u.queue) if (q.type === type) n++;
+  }
+  return n;
+}
+function aiBuildSpot(base, rad){
+  for (let i = 0; i < 14; i++){
+    const a = Math.random() * TAU, d = rad + Math.random() * 70;
+    const x = base.x + Math.cos(a) * d, y = base.y + Math.sin(a) * d;
+    if (x < 90 || x > WORLD.w - 90 || y < 90 || y > WORLD.h - 90) continue;
+    if (pointOnRiverGlobal(x, y, 1)) continue; // 建筑物不落水
+    if (!inBuildRange(base.team, x, y)) continue;
+    let ok = true;
+    for (const u of units){ if (u.hp <= 0) continue; if (Math.hypot(u.x - x, u.y - y) < u.r + 32){ ok = false; break; } }
+    if (ok) return { x: x, y: y };
+  }
+  return null;
+}
+
+// 单个 AI 队伍：完整经济与生产流程（战争 / 沙盒通用）
+function aiThink(team){
+  const base = findBuilding(team, 'base');
+  if (!base) return;
+  const barracks = findBuilding(team, 'barracks');
+  const factory = findBuilding(team, 'factory');
+
+  // 1) 保底一名建造者（建房前置；留足建筑资金，不再优先抢矿车）
+  if (countUnits(team, 'builder') + countQueued(team, 'builder') < 1 && RES[team] >= COST.builder + 100){ enqueue(base, 'builder'); return; }
+  // 2) 先补一台矿车启动经济（开局不再连出多台矿车）
+  if (countUnits(team, 'harvester') + countQueued(team, 'harvester') < 1 && RES[team] >= COST.harvester + 80){ enqueue(base, 'harvester'); return; }
+
+  const idleBuilder = units.find(u => u.team === team && u.type === 'builder' && u.hp > 0 && !u.buildTarget);
+
+  // 3) 造兵营
+  if (!barracks && RES[team] >= BCOST.barracks + 40 && idleBuilder){
+    const spot = aiBuildSpot(base, base.r + 78);
+    if (spot){ startConstruction('barracks', spot.x, spot.y, team, idleBuilder); return; }
+  }
+  // 4) 造机库
+  if (barracks && !factory && RES[team] >= BCOST.factory + 40 && idleBuilder){
+    const spot = aiBuildSpot(base, base.r + 105);
+    if (spot){ startConstruction('factory', spot.x, spot.y, team, idleBuilder); return; }
+  }
+  // 5) 补炮塔防守（最多 4 座）
+  if (countUnits(team, 'turret') < 4 && RES[team] >= BCOST.turret + 120 && idleBuilder){
+    const spot = aiBuildSpot(base, base.r + 130);
+    if (spot){ startConstruction('turret', spot.x, spot.y, team, idleBuilder); return; }
+  }
+  // 5.5) 补防空炮塔（最多 2 座，对空）
+  if (countUnits(team, 'aaTurret') < 2 && RES[team] >= BCOST.aaTurret + 120 && idleBuilder){
+    const spot = aiBuildSpot(base, base.r + 150);
+    if (spot){ startConstruction('aaTurret', spot.x, spot.y, team, idleBuilder); return; }
+  }
+  // 6) 基础建筑成型后再补矿机；节点太远本次跳过，不把建造者支离基地
+  if (countUnits(team, 'miner') < nodes.length && RES[team] >= BCOST.miner + 60 && idleBuilder){
+    let target = null, bd = Infinity;
+    for (const n of nodes){
+      const occupied = units.some(u => u.team === team && u.type === 'miner' && u.hp > 0 && Math.hypot(u.x - n.x, u.y - n.y) <= MINER_RANGE);
+      if (occupied) continue;
+      const d = Math.hypot(n.x - idleBuilder.x, n.y - idleBuilder.y);
+      if (d < bd){ bd = d; target = n; }
+    }
+    if (target){
+      const sx = Math.max(90, Math.min(WORLD.w - 90, target.x + (Math.random() - 0.5) * 30));
+      const sy = Math.max(90, Math.min(WORLD.h - 90, target.y + (Math.random() - 0.5) * 30));
+      if (Math.hypot(idleBuilder.x - sx, idleBuilder.y - sy) <= BUILDER_RANGE){
+        startConstruction('miner', sx, sy, team, idleBuilder); return;
+      }
+    }
+  }
+
+  // 6) 建筑与防御安排完之后，余钱再补经济单位：矿车上限 2 台、第二名建造者
+  //    这两类不再抢占开局的生产优先级
+  if (countUnits(team, 'harvester') + countQueued(team, 'harvester') < 2 && RES[team] >= COST.harvester + 150){ enqueue(base, 'harvester'); return; }
+  if (countUnits(team, 'builder') + countQueued(team, 'builder') < 2 && RES[team] >= COST.builder + 150){ enqueue(base, 'builder'); return; }
+
+  // 集结点实时指向最近的敌方基地（不固定某一队伍）
+  let enemyBase = null, bd = Infinity;
+  for (const u of units){
+    if (isHostile(u.team, team) && u.type === 'base' && u.hp > 0){
+      const d = Math.hypot(u.x - base.x, u.y - base.y);
+      if (d < bd){ bd = d; enemyBase = u; }
+    }
+  }
+  for (const b of units){
+    if (b.team === team && b.building && b.hp > 0) b.rally = enemyBase ? { x: enemyBase.x, y: enemyBase.y } : null;
+  }
+
+  // 基础兵营成型前不在基地随机出兵，先攒钱把建筑补起来，避免现金全被步兵吃掉
+  if (!findBuilding(team, 'barracks')) return;
+
+  const ready = units.filter(u => u.team === team && u.building && u.hp > 0 && u.queue && u.queue.length < 2 && (PRODUCE[u.type] || []).length > 0);
+  if (!ready.length) return;
+  const b = ready[Math.floor(Math.random() * ready.length)];
+  // 随机出兵：矿车 / 建造者不在此随机队列里产出，统一走上面的优先级门槛
+  const list = PRODUCE[b.type].filter(t => RES[team] >= (COST[t] || 0) && t !== 'harvester' && t !== 'builder');
+  if (!list.length) return;
+  enqueue(b, list[Math.floor(Math.random() * list.length)]);
+}
+
+function aiTick(dt){
+  if (!aiOn || choosingSpawn || gameOver) return;
+  aiTimer -= dt;
+  if (aiTimer > 0) return;
+  aiTimer = 0.85 + Math.random() * 0.55;
+  for (const t of aiTeams) aiThink(t);
+}
+
+function update(dt){
+  if (paused) return;
+  aiTick(dt);
+  for (const u of units){
+    if (u.type === 'harvester') updateHarvester(u, dt);
+    if (u.type === 'builder') updateBuilder(u, dt);
+    if (u.type === 'miner') updateMiner(u, dt);
+    if (u.building){ updateConstruction(u, dt); updateProduction(u, dt); }
+    if (u.type !== 'builder' && u.type !== 'miner') updateUnit(u, dt);
+    if (VEHICLE_TYPES.includes(u.type)) crushTrees(u);
+  }
+  updateBullets(dt);
+  separate();
+  updateFx(dt);
+
+  for (let i = units.length - 1; i >= 0; i--){
+    if (units[i].hp <= 0){
+      const dead = units[i];
+      fx.push({ x: dead.x, y: dead.y, r: dead.r * 2.4, life: 0.45, max: 0.45, kind: 'boom', team: dead.team });
+      if (dead.sel){ const k = selected.indexOf(dead); if (k >= 0) selected.splice(k, 1); }
+      if (dead.building) refreshProd();
+      units.splice(i, 1);
+    }
+  }
+
+  if (tipTimer > 0){ tipTimer -= dt; if (tipTimer <= 0) tipEl.textContent = isWar() ? tipWar : tipDefault; }
+  checkVictory();
+}
+
+// ===================== 渲染 =====================
+function drawGround(){
+  const hw = vw/2/cam.z, hh = vh/2/cam.z;
+  const x0 = cam.x - hw, x1 = cam.x + hw, y0 = cam.y - hh, y1 = cam.y + hh;
+  // 基础草绿底
+  ctx.fillStyle = '#33593a';
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  // 视野网格范围
+  const c0 = Math.max(0, Math.floor(x0/CELL)), c1 = Math.min(COLS - 1, Math.floor(x1/CELL));
+  const r0 = Math.max(0, Math.floor(y0/CELL)), r1 = Math.min(ROWS - 1, Math.floor(y1/CELL));
+  // 河流色块：沙色滩岸 → 浅蓝水缘 → 深蓝主体，按网格邻接分层拼成水系
+  const wAt = (rr, cc) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && waterCells[rr][cc];
+  const nearW = (r, c) => {
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++){
+      if (!dr && !dc) continue;
+      if (wAt(r + dr, c + dc)) return true;
+    }
+    return false;
+  };
+  const light = [];
+  for (let r = r0; r <= r1; r++) light.push(new Array(c1 - c0 + 1).fill(false));
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (!waterCells[r][c] && nearW(r, c)) light[r - r0][c - c0] = true;
+    }
+  }
+  const nearL = (r, c) => {
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++){
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = c + dc;
+      if (rr < r0 || rr > r1 || cc < c0 || cc > c1) continue;
+      if (light[rr - r0][cc - c0]) return true;
+    }
+    return false;
+  };
+  // 沙色滩岸（最外层）
+  ctx.fillStyle = '#c9b183';
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (waterCells[r][c] || light[r - r0][c - c0]) continue;
+      if (nearL(r, c)) ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+    }
+  }
+  // 浅蓝水缘
+  ctx.fillStyle = '#7fb8d8';
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (light[r - r0][c - c0]) ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+    }
+  }
+  // 深蓝主体
+  ctx.fillStyle = '#2f6f9e';
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (waterCells[r][c]) ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+    }
+  }
+  const roadAt = (rr, cc) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && roadCells[rr][cc];
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (!roadCells[r][c]) continue;
+      ctx.fillStyle = '#6b5338';
+      ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+    }
+  }
+  // 土路轮廓边框：仅在外缘画线，相邻泥块共用的连接边不画
+  ctx.strokeStyle = '#473522';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (!roadCells[r][c]) continue;
+      const gx = c * CELL, gy = r * CELL;
+      if (!roadAt(r - 1, c)){ ctx.moveTo(gx, gy); ctx.lineTo(gx + CELL, gy); }     // 上
+      if (!roadAt(r + 1, c)){ ctx.moveTo(gx, gy + CELL); ctx.lineTo(gx + CELL, gy + CELL); } // 下
+      if (!roadAt(r, c - 1)){ ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + CELL); }     // 左
+      if (!roadAt(r, c + 1)){ ctx.moveTo(gx + CELL, gy); ctx.lineTo(gx + CELL, gy + CELL); } // 右
+    }
+  }
+  ctx.stroke();
+  // 桥梁：土路跨河处的桥面 + 桥栏（河面保持连续，不再被土路压盖）
+  const bridgeAt = (rr, cc) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && bridgeCells[rr][cc];
+  for (let r = r0; r <= r1; r++){
+    for (let c = c0; c <= c1; c++){
+      if (!bridgeCells[r][c]) continue;
+      const gx = c * CELL, gy = r * CELL;
+      const horiz = roadAt(r, c - 1) || roadAt(r, c + 1) || bridgeAt(r, c - 1) || bridgeAt(r, c + 1);
+      const vert = roadAt(r - 1, c) || roadAt(r + 1, c) || bridgeAt(r - 1, c) || bridgeAt(r + 1, c);
+      // 桥面（钢铁灰，钢板拼接）
+      ctx.fillStyle = '#7d8790';
+      ctx.fillRect(gx, gy, CELL, CELL);
+      // 钢板接缝：沿道路垂直方向分格
+      ctx.strokeStyle = '#565f68';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (horiz && !vert){
+        for (let i = 1; i < 4; i++){ const xx = gx + CELL * i / 4; ctx.moveTo(xx, gy); ctx.lineTo(xx, gy + CELL); }
+      } else if (vert && !horiz){
+        for (let i = 1; i < 4; i++){ const yy = gy + CELL * i / 4; ctx.moveTo(gx, yy); ctx.lineTo(gx + CELL, yy); }
+      }
+      ctx.stroke();
+      // 桥栏（亮钢边）：垂直于道路两侧
+      ctx.fillStyle = '#c3ccd4';
+      if (horiz || !vert){ ctx.fillRect(gx, gy, CELL, 4); ctx.fillRect(gx, gy + CELL - 4, CELL, 4); }
+      if (vert || !horiz){ ctx.fillRect(gx, gy, 4, CELL); ctx.fillRect(gx + CELL - 4, gy, 4, CELL); }
+    }
+  }
+  for (const d of decor){
+    if (d.x < x0 - 60 || d.x > x1 + 60 || d.y < y0 - 60 || d.y > y1 + 60) continue;
+    ctx.fillStyle = d.k === 0 ? 'rgba(70,110,90,.14)' : d.k === 1 ? 'rgba(90,80,110,.12)' : 'rgba(60,90,120,.14)';
+    ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r, d.r * 0.72, d.a, 0, TAU); ctx.fill();
+  }
+  // 麦田地块：麦黄底 + 田垄 + 边缘
+  for (const f of fields){
+    if (f.x < x0 - f.w || f.x > x1 + f.w || f.y < y0 - f.h || f.y > y1 + f.h) continue;
+    const fx = f.x - f.w / 2, fy = f.y - f.h / 2;
+    ctx.fillStyle = 'rgba(194,162,77,.5)';
+    ctx.fillRect(fx, fy, f.w, f.h);
+    ctx.strokeStyle = 'rgba(120,96,40,.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const rows = Math.max(2, Math.floor(f.h / 26));
+    for (let i = 1; i < rows; i++){
+      const ry = fy + f.h * i / rows;
+      ctx.moveTo(fx + 4, ry); ctx.lineTo(fx + f.w - 4, ry);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(108,146,108,.6)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(fx, fy, f.w, f.h);
+  }
+  // 森林：像素树丛（影子 → 树干 → 树冠 → 高光）
+  const treeGreen = ['#235630', '#2c6338', '#1b4527'];
+  for (const t of trees){
+    if (t.x < x0 - 80 || t.x > x1 + 80 || t.y < y0 - 80 || t.y > y1 + 80) continue;
+    const s = t.s;
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    ctx.beginPath(); ctx.ellipse(t.x + 3, t.y + 5, 12 * s, 5 * s, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5a3d26';
+    ctx.fillRect(t.x - 2 * s, t.y + 3 * s, 4 * s, 8 * s);
+    // 外圈树冠
+    ctx.fillStyle = treeGreen[t.shade];
+    ctx.beginPath(); ctx.arc(t.x, t.y - 2 * s, 11 * s, 0, TAU); ctx.fill();
+    // 内圈亮面
+    ctx.fillStyle = 'rgba(120,190,120,.25)';
+    ctx.beginPath(); ctx.arc(t.x - 2 * s, t.y - 5 * s, 6.5 * s, 0, TAU); ctx.fill();
+    // 高光点
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    ctx.beginPath(); ctx.arc(t.x - 4 * s, t.y - 7 * s, 2.5 * s, 0, TAU); ctx.fill();
+  }
+  for (const n of nodes){
+    if (n.x < x0 - 80 || n.x > x1 + 80 || n.y < y0 - 80 || n.y > y1 + 80) continue;
+    const alive = n.amount > 0, ratio = Math.max(0, n.amount / n.max);
+
+    // 2×2 银色块（放大 3 倍）
+    const s = 21, gap = 3, total = s * 2 + gap;
+    // 深棕色圆形矿坑（颜色同土路边框），垫在银块下方、露出一圈坑沿
+    const pit = total + 20;
+    ctx.fillStyle = '#473522';
+    ctx.beginPath(); ctx.arc(n.x, n.y, pit / 2, 0, TAU); ctx.fill();
+    const ox = n.x - total / 2, oy = n.y - total / 2;
+    // 银色矿石仅在未耗尽时绘制；挖完后只保留棕色空坑
+    if (alive){
+      for (let r = 0; r < 2; r++){
+        for (let c = 0; c < 2; c++){
+          const bx = ox + c * (s + gap), by = oy + r * (s + gap);
+          // 银灰渐变：上亮下暗
+          ctx.fillStyle = (r === 0) ? '#d7dee5' : '#aeb8c1';
+          ctx.fillRect(bx, by, s, s);
+          ctx.fillStyle = 'rgba(255,255,255,.35)';
+          ctx.fillRect(bx, by, s, 6);
+          // 深色外边框；与相邻银块相接的公共边不画
+          ctx.strokeStyle = '#4c5660';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          if (r === 0)     { ctx.moveTo(bx, by); ctx.lineTo(bx + s, by); }             // 上
+          if (r === 1)     { ctx.moveTo(bx, by + s); ctx.lineTo(bx + s, by + s); }     // 下
+          if (c === 0)     { ctx.moveTo(bx, by); ctx.lineTo(bx, by + s); }             // 左
+          if (c === 1)     { ctx.moveTo(bx + s, by); ctx.lineTo(bx + s, by + s); }    // 右
+          ctx.stroke();
+        }
+      }
+    }
+    // 采矿进度条（环形保留，随块放大）
+    if (alive){
+      ctx.strokeStyle = 'rgba(154,166,178,.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(n.x, n.y, 39, -Math.PI/2, -Math.PI/2 + TAU * ratio); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = 'rgba(120,190,255,.30)'; ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, WORLD.w, WORLD.h);
+}
+
+function drawBuilding(u){
+  const col = TEAM_COLORS[u.team], dim = TEAM_COLORS_DIM[u.team];
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.fillRect(u.x - u.r + 3, u.y - u.r + 4, u.r * 2, u.r * 2);
+  ctx.fillStyle = dim;
+  ctx.fillRect(u.x - u.r, u.y - u.r, u.r * 2, u.r * 2);
+  ctx.fillStyle = col;
+  ctx.fillRect(u.x - u.r * 0.72, u.y - u.r * 0.72, u.r * 1.44, u.r * 1.44);
+
+  ctx.fillStyle = 'rgba(10,16,22,.85)';
+  if (u.type === 'base'){
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(225,242,255,.85)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.52, 0, TAU); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(u.x - u.r * 0.2, u.y); ctx.lineTo(u.x + u.r * 0.2, u.y);
+    ctx.moveTo(u.x, u.y - u.r * 0.2); ctx.lineTo(u.x, u.y + u.r * 0.2);
+    ctx.stroke();
+  } else if (u.type === 'barracks'){
+    ctx.fillRect(u.x - u.r * 0.42, u.y - u.r * 0.26, u.r * 0.84, 2.6);
+    ctx.fillRect(u.x - u.r * 0.42, u.y - 1.3, u.r * 0.84, 2.6);
+    ctx.fillRect(u.x - u.r * 0.42, u.y + u.r * 0.24, u.r * 0.84, 2.6);
+  } else if (u.type === 'factory'){
+    ctx.beginPath();
+    ctx.moveTo(u.x, u.y - u.r * 0.34); ctx.lineTo(u.x + u.r * 0.34, u.y + u.r * 0.24); ctx.lineTo(u.x - u.r * 0.34, u.y + u.r * 0.24);
+    ctx.closePath(); ctx.fill();
+  } else if (u.type === 'miner'){
+    // 矿机机身方块 + 顶部烟囱 + 中心圆
+    ctx.fillStyle = 'rgba(10,16,22,.85)';
+    ctx.fillRect(u.x - u.r * 0.5, u.y - u.r * 0.5, u.r, u.r);
+    ctx.fillStyle = '#ffd479';
+    ctx.fillRect(u.x - 2, u.y - u.r * 0.72, 4, u.r * 0.38);
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.26, 0, TAU); ctx.fill();
+  } else if (u.type === 'turret'){
+    // 对地炮塔：圆形炮座 + 单炮管
+    ctx.fillStyle = 'rgba(10,16,22,.85)';
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.62, 0, TAU); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.42, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(10,16,22,.9)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(u.x, u.y);
+    ctx.lineTo(u.x + Math.cos(u.angle || 0) * u.r * 0.95, u.y + Math.sin(u.angle || 0) * u.r * 0.95);
+    ctx.stroke();
+  } else if (u.type === 'aaTurret'){
+    // 防空炮塔：圆形底座 + 双炮管（对空）
+    ctx.fillStyle = 'rgba(10,16,22,.85)';
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.62, 0, TAU); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.42, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(10,16,22,.9)'; ctx.lineWidth = 2.2;
+    for (const off of [-0.18, 0.18]){
+      ctx.beginPath();
+      ctx.moveTo(u.x, u.y);
+      ctx.lineTo(u.x + Math.cos((u.angle || 0) + off) * u.r * 0.95, u.y + Math.sin((u.angle || 0) + off) * u.r * 0.95);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(225,242,255,.9)';
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.16, 0, TAU); ctx.fill();
+  }
+
+  // 施工中：斜纹 + 进度
+  if (u.constr){
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = -u.r; i < u.r; i += 7){ ctx.moveTo(u.x - u.r + i, u.y + u.r); ctx.lineTo(u.x + u.r + i, u.y - u.r); }
+    ctx.stroke();
+  }
+
+  if (u.sel){
+    ctx.strokeStyle = 'rgba(150,255,190,.9)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 5, 0, TAU); ctx.stroke();
+  }
+  if (u.queue && u.queue.length){
+    const item = u.queue[0];
+    const p = Math.max(0, Math.min(1, 1 - item.t / item.total));
+    ctx.strokeStyle = '#ffd479'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 8, -Math.PI/2, -Math.PI/2 + TAU * p); ctx.stroke();
+  }
+  if (u.constr){
+    const p = Math.max(0, Math.min(1, u.buildT / u.buildMax));
+    ctx.strokeStyle = '#9fffc4'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 8, -Math.PI/2, -Math.PI/2 + TAU * p); ctx.stroke();
+  }
+  if (u.flash > 0){
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.5, u.flash * 3) + ')';
+    ctx.fillRect(u.x - u.r, u.y - u.r, u.r * 2, u.r * 2);
+  }
+  const hw = u.r + 3;
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.fillRect(u.x - hw, u.y - u.r - 11, hw * 2, 3.6);
+  ctx.fillStyle = col;
+  ctx.fillRect(u.x - hw, u.y - u.r - 11, hw * 2 * Math.max(0, u.hp / u.maxHp), 3.6);
+}
+
+function drawUnit(u){
+  if (u.building){ drawBuilding(u); return; }
+  const col = TEAM_COLORS[u.team], dim = TEAM_COLORS_DIM[u.team];
+  if (unitHidden(u)) ctx.globalAlpha = 0.55;
+
+  ctx.fillStyle = 'rgba(0,0,0,.4)';
+  ctx.beginPath(); ctx.ellipse(u.x + 2, u.y + 3, u.r * 0.95, u.r * 0.85, 0, 0, TAU); ctx.fill();
+
+  if (u.flying){
+    ctx.strokeStyle = 'rgba(180,220,255,.18)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 5, 0, TAU); ctx.stroke();
+  }
+  if (u.sel){
+    ctx.strokeStyle = 'rgba(150,255,190,.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 4, 0, TAU); ctx.stroke();
+  }
+
+  // 炮管（建造者 / 飞行器除外）
+  if (!u.builder && !u.flying){
+    ctx.save(); ctx.translate(u.x, u.y); ctx.rotate(u.angle);
+    ctx.fillStyle = dim;
+    const bl = u.type === 'arty' ? u.r * 2.2 : u.r * 1.25;
+    ctx.fillRect(u.r * 0.5, -1.7, bl, 3.4);
+    ctx.restore();
+  }
+
+  if (u.type === 'tank'){
+    ctx.fillStyle = col;
+    ctx.fillRect(u.x - u.r, u.y - u.r * 0.82, u.r * 2, u.r * 1.64);
+    ctx.fillStyle = dim;
+    ctx.fillRect(u.x - u.r * 0.72, u.y - u.r * 0.6, u.r * 1.44, u.r * 1.2);
+  } else if (u.type === 'turret'){
+    ctx.fillStyle = dim; ctx.fillRect(u.x - u.r, u.y - u.r, u.r * 2, u.r * 2);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.78, 0, TAU); ctx.fill();
+  } else if (u.type === 'fighter'){
+    // 战斗机：尖锐细长三角，朝向目标
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(u.x + Math.cos(u.angle) * u.r * 1.4, u.y + Math.sin(u.angle) * u.r * 1.4);
+    ctx.lineTo(u.x - Math.cos(u.angle + 1.05) * u.r, u.y - Math.sin(u.angle + 1.05) * u.r);
+    ctx.lineTo(u.x, u.y);
+    ctx.lineTo(u.x - Math.cos(u.angle - 1.05) * u.r, u.y - Math.sin(u.angle - 1.05) * u.r);
+    ctx.closePath(); ctx.fill();
+  } else if (u.type === 'attacker'){
+    // 攻击机：宽短机身 + 后置双翼
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(u.x + Math.cos(u.angle) * u.r * 1.2, u.y + Math.sin(u.angle) * u.r * 1.2);
+    ctx.lineTo(u.x - Math.cos(u.angle + 0.9) * u.r * 0.8, u.y - Math.sin(u.angle + 0.9) * u.r * 0.8);
+    ctx.lineTo(u.x - Math.cos(u.angle) * u.r, u.y - Math.sin(u.angle) * u.r);
+    ctx.lineTo(u.x - Math.cos(u.angle - 0.9) * u.r * 0.8, u.y - Math.sin(u.angle - 0.9) * u.r * 0.8);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = dim;
+    ctx.fillRect(u.x - u.r * 0.5, u.y - 1.5, u.r, 3);
+  } else if (u.type === 'harvester'){
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill();
+    const full = Math.min(1, u.cargo / 70);
+    ctx.fillStyle = full > 0.06 ? 'rgba(255,212,121,' + (0.35 + full * 0.65) + ')' : 'rgba(18,28,38,.9)';
+    ctx.beginPath(); ctx.arc(u.x - Math.cos(u.angle) * u.r * 0.52, u.y - Math.sin(u.angle) * u.r * 0.52, u.r * 0.44, 0, TAU); ctx.fill();
+    if (u.state === 'mine'){
+      ctx.strokeStyle = 'rgba(255,212,121,.75)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(u.x, u.y, u.r + 3.5, 0, TAU); ctx.stroke();
+    }
+  } else if (u.type === 'builder'){
+    // 建造者：圆身 + 扳手十字标识
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(10,16,22,.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(u.x - u.r * 0.4, u.y); ctx.lineTo(u.x + u.r * 0.4, u.y);
+    ctx.moveTo(u.x, u.y - u.r * 0.4); ctx.lineTo(u.x, u.y + u.r * 0.4);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill();
+    if (u.type === 'arty'){ ctx.fillStyle = dim; ctx.beginPath(); ctx.arc(u.x, u.y, u.r * 0.55, 0, TAU); ctx.fill(); }
+  }
+
+  if (u.flash > 0){
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.6, u.flash * 3) + ')';
+    ctx.beginPath(); ctx.arc(u.x, u.y, u.r, 0, TAU); ctx.fill();
+  }
+  const hw = u.r + 2;
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.fillRect(u.x - hw, u.y - u.r - 9, hw * 2, 3.4);
+  ctx.fillStyle = col;
+  ctx.fillRect(u.x - hw, u.y - u.r - 9, hw * 2 * Math.max(0, u.hp / u.maxHp), 3.4);
+  ctx.globalAlpha = 1;
+}
+
+function drawBullets(){
+  for (const b of bullets){
+    ctx.strokeStyle = b.color; ctx.lineWidth = b.r * 1.4; ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.016, b.y - b.vy * 0.016);
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+}
+function drawFx(){
+  for (const f of fx){
+    const t = f.life / f.max;
+    if (f.kind === 'muzzle'){
+      ctx.fillStyle = 'rgba(255,225,150,' + t + ')';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 - t) + 2, 0, TAU); ctx.fill();
+    } else if (f.kind === 'hit'){
+      ctx.fillStyle = 'rgba(255,200,120,' + (t * 0.8) + ')';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.4 - t * 0.4), 0, TAU); ctx.fill();
+    } else if (f.kind === 'boom'){
+      ctx.strokeStyle = 'rgba(255,150,90,' + t + ')'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.6 - t), 0, TAU); ctx.stroke();
+    } else if (f.kind === 'spawn'){
+      ctx.strokeStyle = TEAM_COLORS[f.team]; ctx.globalAlpha = t; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.2 - t * 0.8), 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (f.kind === 'order'){
+      ctx.strokeStyle = 'rgba(150,255,190,' + t + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r + (1 - t) * 18, 0, TAU); ctx.stroke();
+    } else if (f.kind === 'leaf'){
+      ctx.fillStyle = 'rgba(96,150,84,' + (t * 0.75) + ')';
+      for (let k = 0; k < 6; k++){
+        const ang = k * TAU / 6;
+        const rr = f.r * (0.4 + 0.3 * ((k * 37) % 5) / 5);
+        ctx.fillRect(f.x + Math.cos(ang) * rr - 1.5, f.y + Math.sin(ang) * rr - 1.5, 3, 3);
+      }
+    }
+  }
+}
+function drawSelectionRect(){
+  if (!selRect) return;
+  const x = Math.min(selRect.x0, selRect.x1), y = Math.min(selRect.y0, selRect.y1);
+  const w = Math.abs(selRect.x1 - selRect.x0), h = Math.abs(selRect.y1 - selRect.y0);
+  if (w < 3 && h < 3) return;
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = 'rgba(120,255,180,.10)'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(140,255,190,.85)'; ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  ctx.restore();
+}
+function drawMinimap(){
+  const mm = minimapRect();
+  if (mm.w < 40) return;
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = 'rgba(10,16,22,.88)'; ctx.fillRect(mm.x, mm.y, mm.w, mm.h);
+  ctx.strokeStyle = 'rgba(140,175,205,.25)'; ctx.lineWidth = 1;
+  ctx.strokeRect(mm.x + 0.5, mm.y + 0.5, mm.w, mm.h);
+  const sx = mm.w / WORLD.w, sy = mm.h / WORLD.h;
+  for (const n of nodes){ if (n.amount <= 0) continue; ctx.fillStyle = 'rgba(255,212,121,.85)'; ctx.fillRect(mm.x + n.x * sx - 1.5, mm.y + n.y * sy - 1.5, 3, 3); }
+  for (const u of units){
+    ctx.fillStyle = TEAM_COLORS[u.team];
+    const px = mm.x + u.x * sx, py = mm.y + u.y * sy;
+    const s = u.building ? 5 : (u.type === 'tank' || u.type === 'turret' ? 3 : 2);
+    ctx.fillRect(px - s/2, py - s/2, s, s);
+  }
+  ctx.strokeStyle = 'rgba(220,240,255,.55)';
+  const vx = mm.x + (cam.x - vw/2/cam.z) * sx, vy = mm.y + (cam.y - vh/2/cam.z) * sy;
+  ctx.strokeRect(vx, vy, (vw/cam.z) * sx, (vh/cam.z) * sy);
+  ctx.restore();
+}
+
+function draw(){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b1015'; ctx.fillRect(0, 0, vw, vh);
+  ctx.save();
+  ctx.translate(vw/2, vh/2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
+  drawGround();
+
+  ctx.strokeStyle = 'rgba(150,255,190,.28)'; ctx.lineWidth = 1;
+  for (const u of selected){ if (!u.dest) continue; ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(u.dest.x, u.dest.y); ctx.stroke(); }
+
+  ctx.save();
+  for (const u of units){
+    if (!u.building || !u.rally) continue;
+    ctx.strokeStyle = u.sel ? 'rgba(255,212,121,.75)' : 'rgba(255,212,121,.16)';
+    ctx.setLineDash([6, 6]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(u.rally.x, u.rally.y); ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.restore();
+
+  // 选中建造者时，绘制己方各基地的可建造范围
+  const selBuilder = selected.find(u => u.builder && u.team === playerTeam && u.hp > 0);
+  if (selBuilder){
+    const col = TEAM_COLORS[playerTeam];
+    for (const b of units){
+      if (b.team !== playerTeam || b.type !== 'base' || b.hp <= 0) continue;
+      ctx.save();
+      ctx.fillStyle = col + '14';
+      ctx.strokeStyle = col + '88';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.arc(b.x, b.y, BUILD_RANGE, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  for (const u of units) drawUnit(u);
+  drawBullets(); drawFx();
+
+  if (choosingSpawn && hoverWorld){
+    const hx = Math.max(80, Math.min(WORLD.w - 80, hoverWorld.x));
+    const hy = Math.max(80, Math.min(WORLD.h - 80, hoverWorld.y));
+    ctx.save();
+    ctx.fillStyle = 'rgba(74,158,255,.20)'; ctx.fillRect(hx - 24, hy - 24, 48, 48);
+    ctx.strokeStyle = 'rgba(140,255,190,.85)'; ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(hx, hy, 42, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hx - 54, hy); ctx.lineTo(hx + 54, hy); ctx.moveTo(hx, hy - 54); ctx.lineTo(hx, hy + 54); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  drawSelectionRect(); drawMinimap(); drawSelectionInfo();
+}
+
+function drawSelectionInfo(){
+  if (!selected.length) return;
+  const mm = minimapRect();
+  const txt = '已选中 ' + selected.length + ' 个单位';
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = '12px -apple-system, "PingFang SC", sans-serif';
+  const wTxt = ctx.measureText(txt).width;
+  const x = mm.x + mm.w/2 - wTxt/2 - 8, y = mm.y + mm.h + 6;
+  ctx.fillStyle = 'rgba(10,16,22,.85)'; ctx.fillRect(x, y, wTxt + 16, 22);
+  ctx.strokeStyle = 'rgba(150,255,190,.5)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, wTxt + 16, 22);
+  ctx.fillStyle = '#c8ffdf'; ctx.fillText(txt, x + 8, y + 15);
+  ctx.restore();
+}
+
+// ===================== 主循环 =====================
+let last = performance.now();
+let statTimer = 0;
+const cntMeEl = document.getElementById('cntMe');
+const cntEnEl = document.getElementById('cntEn');
+const resEl = document.getElementById('resNum');
+const dotMe = document.getElementById('dotMe');
+
+function updateAffordance(){
+  // 沙盒直摆免费，战争模式直摆按钮隐藏；此处仅保留占位
+}
+function renderTeamBar(){
+  const box = document.getElementById('teamChips');
+  box.innerHTML = '';
+  for (let t = 1; t <= MAX_TEAM; t++){
+    const c = document.createElement('div');
+    c.className = 'tchip' + (t === playerTeam ? ' on' : '');
+    c.style.background = TEAM_COLORS[t];
+    c.title = '队伍 ' + t;
+    c.innerHTML = '<small>' + t + '</small>';
+    c.addEventListener('click', () => switchTeam(t));
+    box.appendChild(c);
+  }
+  dotMe.style.background = TEAM_COLORS[playerTeam];
+}
+function switchTeam(t){
+  playerTeam = t;
+  clearSelection(); refreshProd(); renderTeamBar();
+  tip('已切换到队伍 ' + t + '（' + TYPES.base.name + '配色）');
+}
+
+function loop(now){
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;
+  update(dt); draw();
+
+  statTimer -= dt;
+  if (statTimer <= 0){
+    statTimer = 0.3;
+    let me = 0, en = 0;
+    for (const u of units){ if (inAlly(u.team)) me++; else en++; }
+    cntMeEl.textContent = me; cntEnEl.textContent = en;
+    resEl.textContent = Math.floor(RES[playerTeam]);
+    refreshQueue();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ===================== 初始化 / 模式 =====================
+function clearField(){
+  units.length = 0; bullets.length = 0; fx.length = 0;
+  clearSelection(); setMode(null);
+  prodBuilding = null; prodKey = '';
+  prodRow.classList.remove('show'); rowBuild.classList.remove('show');
+  prodBtns.innerHTML = ''; qbox.innerHTML = '';
+  gameOver = false; choosingSpawn = false;
+  for (const k in hadBase) delete hadBase[k];
+  document.getElementById('endSel').style.display = 'none';
+}
+
+function checkVictory(){
+  if (gameOver || choosingSpawn) return;
+  const bases = {};
+  for (const u of units){ if (u.hp > 0 && u.type === 'base') bases[u.team] = (bases[u.team] || 0) + 1; }
+  if (hadBase[playerTeam] && !bases[playerTeam]) return endGame(false);
+  let anyAi = false, aiAlive = false;
+  for (const t of aiTeams){
+    if (campOf(t) !== 'enemy') continue; // 友军 AI 不计入胜利条件
+    if (hadBase[t]){ anyAi = true; if (bases[t]) aiAlive = true; }
+  }
+  if (anyAi && !aiAlive) endGame(true);
+}
+function endGame(win){
+  gameOver = true; paused = true;
+  const el = document.getElementById('endSel');
+  const t = document.getElementById('endTitle'), s = document.getElementById('endSub');
+  t.textContent = win ? '胜  利' : '基地失守';
+  t.style.color = win ? '#9fffc4' : '#ff9a8c';
+  s.textContent = win ? '所有敌方队伍的基地均已被摧毁。' : '我方基地全部被摧毁，已经无法继续生产。';
+  el.style.display = 'flex';
+}
+
+function chooseSpawnStart(){
+  RES.fill(400); aiTimer = 2.2; choosingSpawn = true;
+  cam.x = WORLD.w/2; cam.y = WORLD.h/2; cam.z = 0.55; clampCam();
+}
+
+// 全局水域判定（供基地落点等地图外逻辑调用；regenerateMap 内部另有同名局部版本）
+function pointOnRiverGlobal(x, y, pad = 0){
+  const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+  for (let dr = -pad; dr <= pad; dr++){
+    for (let dc = -pad; dc <= pad; dc++){
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && zoneCells[rr][cc]) return true;
+    }
+  }
+  return false;
+}
+// 基地落点校验：不能压水域（含浅蓝水缘与沙岸），并与其他基地保持间距
+function baseLandOk(x, y, minBaseDist){
+  if (x < 80 || x > WORLD.w - 80 || y < 80 || y > WORLD.h - 80) return false;
+  if (pointOnRiverGlobal(x, y, 2)) return false;
+  for (const u of units){
+    if (u.type !== 'base' || u.hp <= 0) continue;
+    if (Math.hypot(u.x - x, u.y - y) < minBaseDist) return false;
+  }
+  return true;
+}
+// 从某点向外螺旋找一块可落基地的陆地；找不到就返回原点
+function nearestLandForBase(x, y, minBaseDist){
+  if (baseLandOk(x, y, minBaseDist)) return { x, y };
+  for (let r = 90; r <= 1000; r += 70){
+    for (let k = 0; k < 18; k++){
+      const a = (k / 18) * TAU;
+      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+      if (baseLandOk(px, py, minBaseDist)) return { x: px, y: py };
+    }
+  }
+  return { x, y };
+}
+
+function placeSpawn(x, y){
+  x = Math.max(80, Math.min(WORLD.w - 80, x));
+  y = Math.max(80, Math.min(WORLD.h - 80, y));
+  RES.fill(400); aiTimer = 2.2;
+  // 玩家基地：点击在水上时自动就近挪到陆地
+  const p = nearestLandForBase(x, y, 300);
+  spawnUnit('base', playerTeam, p.x, p.y);
+
+  const aiArr = [...aiTeams];
+  aiArr.forEach((t, i) => {
+    // AI 基地沿玩家出生点外圈放射分布：逐圈、逐角度采样，挑一块不在水上且间距足够的陆地
+    const ang = (i / Math.max(1, aiArr.length)) * TAU + Math.random() * 0.7;
+    let chosen = null;
+    for (let R = 1500; R <= 2200 && !chosen; R += 120){
+      for (let k = 0; k < 14; k++){
+        const a = ang + (k - 7) * 0.18;
+        const ex = p.x + Math.cos(a) * R, ey = p.y + Math.sin(a) * R * 0.8;
+        if (baseLandOk(ex, ey, 600)){ chosen = { x: ex, y: ey }; break; }
+      }
+    }
+    if (!chosen){
+      let ex = p.x + Math.cos(ang) * 1650, ey = p.y + Math.sin(ang) * 1320;
+      ex = Math.max(100, Math.min(WORLD.w - 100, ex));
+      ey = Math.max(100, Math.min(WORLD.h - 100, ey));
+      chosen = nearestLandForBase(ex, ey, 600);
+    }
+    spawnUnit('base', t, chosen.x, chosen.y);
+  });
+
+  choosingSpawn = false;
+  cam.x = p.x; cam.y = p.y; cam.z = 0.8; clampCam();
+  fx.push({ x: p.x, y: p.y, r: 60, life: 0.8, max: 0.8, kind: 'spawn', team: playerTeam });
+  tip('基地已就位：先出矿车采矿与建造者，再造兵营 / 机库');
+  tipTimer = 0;
+}
+
+function setupSandbox(){
+  RES.fill(400); aiTimer = 2;
+  const cx = WORLD.w/2, cy = WORLD.h/2;
+  // 玩家队伍初始设施（基地先找陆地，避免压水）
+  const pBase = nearestLandForBase(cx - 640, cy, 300);
+  spawnUnit('base', playerTeam, pBase.x, pBase.y);
+  spawnUnit('barracks', playerTeam, cx - 560, cy - 150);
+  spawnUnit('factory', playerTeam, cx - 560, cy + 150);
+  spawnUnit('turret', playerTeam, cx - 430, cy);
+  spawnUnit('harvester', playerTeam, cx - 600, cy + 70);
+  spawnUnit('harvester', playerTeam, cx - 600, cy - 70);
+  // AI 队伍：仅一座基地，按战争模式自行发育，落点同样避开水域
+  [...aiTeams].forEach((t, i) => {
+    const a = Math.PI * 0.5 + i * 0.7;
+    const bx = cx + Math.cos(a) * 1100, by = cy + Math.sin(a) * 700;
+    const b = nearestLandForBase(bx, by, 600);
+    spawnUnit('base', t, b.x, b.y);
+  });
+  cam.x = cx; cam.y = cy; cam.z = 0.72; clampCam();
+}
+
+function startGame(mode){
+  GAME_MODE = mode;
+  const war = mode === 'war';
+  document.getElementById('modeSel').style.display = 'none';
+  document.getElementById('campaignSel').style.display = 'flex';
+  const seedInput = document.getElementById('seedInput');
+  if (!seedInput.value) seedInput.value = seed;
+  buildCampaignList();
+  const modeBtn = document.getElementById('btnMode');
+  modeBtn.textContent = war ? '战争模式' : '沙盒模式';
+  modeBtn.classList.toggle('on', war);
+  document.getElementById('rowUnits').style.display = war ? 'none' : 'flex';
+  document.getElementById('btnSupply').style.display = war ? 'none' : '';
+}
+
+// 战役室
+function buildCampaignList(){
+  const list = document.getElementById('campaignList');
+  list.innerHTML = '';
+  for (let t = 1; t <= MAX_TEAM; t++){
+    const row = document.createElement('div'); row.className = 'cRow';
+    const sw = document.createElement('span'); sw.className = 'cSw'; sw.style.background = TEAM_COLORS[t];
+    const nm = document.createElement('span'); nm.className = 'cName'; nm.textContent = '队伍 ' + t;
+    row.append(sw, nm);
+    if (t === 1){
+      const tag = document.createElement('span'); tag.className = 'cTag'; tag.textContent = '玩家';
+      row.appendChild(tag);
+    } else {
+      const b = document.createElement('button');
+      function state(){
+        if (!aiTeams.has(t)) return 'off';
+        return campMap[t] === 'ally' ? 'ally' : 'enemy';
+      }
+      function paint(){
+        const s = state();
+        b.className = 'cAiBtn' + (s === 'enemy' ? ' on' : s === 'ally' ? ' ally' : '');
+        b.textContent = s === 'off' ? '关闭' : s === 'enemy' ? '敌军' : '友军';
+      }
+      b.addEventListener('click', () => {
+        const s = state();
+        if (s === 'off'){ aiTeams.add(t); campMap[t] = 'enemy'; }
+        else if (s === 'enemy'){ campMap[t] = 'ally'; }
+        else { aiTeams.delete(t); delete campMap[t]; }
+        paint();
+      });
+      paint();
+      row.appendChild(b);
+    }
+    list.appendChild(row);
+  }
+}
+
+document.getElementById('campaignStart').addEventListener('click', () => {
+  // 读取种子：空则随机；数字直接用，字符串哈希成数字；随后按种子重建地图
+  const seedInput = document.getElementById('seedInput');
+  const sv = seedInput.value.trim();
+  if (!sv){ seed = Math.floor(Math.random() * 1e9); seedInput.value = seed; }
+  else {
+    const num = Number(sv);
+    seed = Number.isFinite(num) && sv !== '' ? Math.abs(Math.floor(num)) : hashStr(sv);
+  }
+  regenerateMap();
+
+  document.getElementById('campaignSel').style.display = 'none';
+  paused = false;
+  const pb = document.getElementById('btnPause');
+  pb.textContent = '暂停'; pb.classList.remove('on');
+  clearField();
+  playerTeam = 1; renderTeamBar();
+  if (isWar()) chooseSpawnStart(); else setupSandbox();
+  refreshProd();
+  tipEl.textContent = isWar() ? '点击地图任意位置放置你的基地，作为本局出生点' : tipDefault;
+  tipTimer = 0;
+  if (!started){ started = true; last = performance.now(); requestAnimationFrame(loop); }
+});
+document.getElementById('seedRandom').addEventListener('click', () => {
+  seed = Math.floor(Math.random() * 1e9);
+  document.getElementById('seedInput').value = seed;
+});
+document.getElementById('campaignBack').addEventListener('click', () => {
+  document.getElementById('campaignSel').style.display = 'none';
+  document.getElementById('modeSel').style.display = 'flex';
+});
+
+// 模式选择
+document.querySelectorAll('.msBtn[data-mode]').forEach(b => {
+  b.addEventListener('click', () => startGame(b.dataset.mode));
+});
+document.getElementById('btnMode').addEventListener('click', () => {
+  paused = true;
+  const pb = document.getElementById('btnPause');
+  pb.textContent = '继续'; pb.classList.add('on');
+  document.getElementById('campaignSel').style.display = 'none';
+  document.getElementById('modeSel').style.display = 'flex';
+});
+document.getElementById('endAgain').addEventListener('click', () => { startGame(GAME_MODE); });
+document.getElementById('endMode').addEventListener('click', () => {
+  document.getElementById('endSel').style.display = 'none';
+  document.getElementById('modeSel').style.display = 'flex';
+});
+
+window.addEventListener('resize', () => { resize(); clampCam(); });
+resize(); renderTeamBar();
+cam.x = WORLD.w/2; cam.y = WORLD.h/2; clampCam();
+draw();
+</script>
+</body>
+</html>
